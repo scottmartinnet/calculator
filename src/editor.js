@@ -458,6 +458,11 @@ const column = (onMenu) =>
         const n = view.state.doc.lineAt(block.from).number;
         if (isPick(view, e)) onRow(view, block, e) && pickLine(view, n, e.shiftKey);
         else if (onAnswer(e)) tapAnswer(view, n, onMenu);
+        else {
+          // Beside a line without an answer is still the line.
+          view.dispatch({ selection: { anchor: view.state.doc.line(n).to } });
+          view.focus();
+        }
         return true;
       },
       contextmenu: (view, block, e) => {

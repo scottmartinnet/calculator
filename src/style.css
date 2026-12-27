@@ -370,7 +370,7 @@ html:not(.no-sidebar) #side:not([popover]) ~ main #new2 {
   padding: 0 24px 0 12px;
   min-width: 7em;
   text-align: var(--answers);
-  cursor: default;
+  cursor: text;
 }
 .answer {
   overflow: hidden;
