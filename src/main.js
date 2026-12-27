@@ -176,14 +176,33 @@ addEventListener('pagehide', () => {
   leave();
   if (!document.hidden) store.setLeft();
 });
+// Android brings the phone's own keyboard up over the keypad for a sheet that still has the focus on coming back.
+// So the sheet lets go of it on leaving, and takes it again once the app is in front.
+let resume = null;
+function letGoOfFocus() {
+  if (!touch || app.pad.isNative() || document.activeElement !== app.view.contentDOM) return;
+  resume = app.current;
+  app.view.contentDOM.blur();
+}
+function takeFocusAgain() {
+  if (document.hidden || !document.hasFocus() || !resume) return;
+  setTimeout(() => {
+    const id = resume;
+    resume = null;
+    if (id && id === app.current && !document.hidden && document.activeElement === document.body) app.view.focus();
+  }, 150);
+}
+addEventListener('focus', takeFocusAgain);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     save();
     leave();
     store.setLeft();
+    letGoOfFocus();
   } else {
     store.backupToday();
     comeBack();
+    takeFocusAgain();
   }
 });
 addEventListener('storage', (e) => {
