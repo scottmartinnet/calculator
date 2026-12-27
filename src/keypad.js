@@ -16,7 +16,8 @@ import { answers, typeText, move, newLine, convertAbove, phraseAbove, useNativeK
 import { settings, setSetting } from './store.js';
 import { CODES } from './units.js';
 
-const HOLD = 380;
+const HOLD = 380,
+  PAUSE = 600;
 const SPACED = { '÷': ' ÷ ', '×': ' × ', '−': ' − ', '+': ' + ', '=': ' = ' };
 // A short pulse per key: 20 ms, chosen by feel on a real phone; also Android's own fallback key click.
 const buzz = () => navigator.vibrate?.(20);
@@ -106,12 +107,19 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
   const clearSheet = () => view.dispatch({ changes: { from: 0, to: view.state.doc.length }, userEvent: 'delete' });
 
   /* ---------- one press: tap, or hold and slide to an option ---------- */
-  // more: [{ label, run }]; repeat: tap again while held
+  // more: [{ label, run }]; repeat: tap again while held still
   function press(b, { tap, more, repeat }) {
     let timer,
       mode = '',
       popup,
-      picked = -1;
+      picked = -1,
+      x = 0, // where the finger is
+      x0 = 0; // and where it came down
+    // The option over the finger, or the nearest.
+    const under = () => {
+      const k = [...popup.children].findIndex((c) => x < c.getBoundingClientRect().right);
+      return k < 0 ? popup.children.length - 1 : k;
+    };
     const highlight = (k) => {
       picked = k;
       [...popup.children].forEach((c, i) => c.classList.toggle('on', i === k));
@@ -120,11 +128,12 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
       mode = 'popup';
       popup = el('div', { class: 'more' }, ...more.map((m) => el('span', {}, m.label)));
       root.append(popup);
-      const r = b.getBoundingClientRect(),
-        w = popup.offsetWidth;
+      const r = b.getBoundingClientRect();
+      if (!repeat) popup.firstChild.style.minWidth = `${Math.min(r.width, 74)}px`; // the first option covers the key
+      const w = popup.offsetWidth;
       popup.style.left = `${Math.max(4, Math.min(repeat ? r.left - w - 4 : r.left - 5, innerWidth - w - 4))}px`;
       popup.style.top = `${repeat ? r.top + (r.height - popup.offsetHeight) / 2 : r.top - popup.offsetHeight - 4}px`;
-      highlight(repeat ? -1 : 0);
+      highlight(repeat ? -1 : under());
     };
     const finish = () => {
       clearTimeout(timer);
@@ -143,28 +152,31 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
       }
       b.classList.add('down');
       mode = 'down';
+      x = x0 = e.clientX;
       if (repeat) {
         tap();
         const again = () => {
-          if (picked < 0) tap();
+          tap();
           timer = setTimeout(again, 70);
         };
+        // The options come first, with time to slide to one. Keeping still repeats.
         timer = setTimeout(() => {
           open();
-          again();
+          timer = setTimeout(again, PAUSE);
         }, HOLD);
         return;
       }
       if (more) timer = setTimeout(open, HOLD);
     });
     b.addEventListener('pointermove', (e) => {
+      x = e.clientX;
       if (mode !== 'popup') return;
+      if (repeat && Math.abs(x - x0) > 8) clearTimeout(timer);
       const boxes = [...popup.children].map((c) => c.getBoundingClientRect()),
         key = b.getBoundingClientRect();
       if (repeat) return highlight(boxes.findIndex((r) => e.clientX >= r.left && e.clientX < r.right + 4));
       if (e.clientY > key.bottom + 24) return highlight(-1); // slide down to change your mind
-      const k = boxes.findIndex((r) => e.clientX < r.right);
-      highlight(k < 0 ? boxes.length - 1 : k);
+      highlight(under());
     });
     b.addEventListener('pointerup', () => {
       const was = mode,
