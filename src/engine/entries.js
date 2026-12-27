@@ -19,6 +19,8 @@ const LISTNO = /^\d{1,3}[.)] (?=[^\d]*\p{L}|[$€£¥₹]? ?\d[\d,.]*$)/u,
   SLASHED = '\\d{1,2}/\\d{1,2}(?:/(?:\\d\\d){1,2})?';
 const ASKS =
   /\b(?:what|is|as|than|from|between|until|since|of|off|on|per|if|then|sum|average|total|times|plus|minus|less|percent|and|or|over|after|before|at|by|in|to|each|with)\b/i;
+// "Plan A $20" and "Model X $80": the last letter is part of the name. A small x is a times sign.
+const LETTERED = /^(?!.*\b(?:half|third|quarter|such|times) a$)(?:.* )?(?:[Aa]|X)$/;
 function entry(body, cx) {
   const s = body.trim().replace(/\s+/g, ' ');
   if (LISTNO.test(s)) return evaluateLine(s.replace(LISTNO, ''), cx);
@@ -35,7 +37,14 @@ function entry(body, cx) {
     /^([^$€£¥₹+*/×÷=%^()⟦\uE000]*[^$€£¥₹+*/×÷=%^()⟦\uE000\s-]) ([$€£¥₹] ?\d[\d,.]*[kKmM]?(?: ?(?:\/|per) ?\p{L}+)?|\d[\d,.]* ?(?:\p{L}+|°\p{L}))$/u.exec(
       s,
     );
-  if (!m || !/\p{L}/u.test(m[1]) || !/\d/.test(m[1]) || ASKS.test(m[1]) || (/\d$/.test(m[1]) && !/\p{L}+ #?\d+$/u.test(m[1]))) return null;
+  if (
+    !m ||
+    !/\p{L}/u.test(m[1]) ||
+    !(/\d/.test(m[1]) || LETTERED.test(m[1])) ||
+    ASKS.test(m[1]) ||
+    (/\d$/.test(m[1]) && !/\p{L}+ #?\d+$/u.test(m[1]))
+  )
+    return null;
   const words = m[1].toLowerCase(),
     money = /^[$€£¥₹]/.test(m[2]);
   if (Object.keys(cx.vars).some((n) => mentions(n, words))) return null;

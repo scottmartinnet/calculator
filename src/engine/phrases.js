@@ -157,10 +157,20 @@ export const PATTERNS = [
       return d.u.length ? null : { t: 'pct', n: d.n, found: true };
     },
   ],
+  // A rate over a time is what it comes to. A named amount per month over 12 months is that amount split up, below.
+  [
+    '$24,000 per year over 6 months',
+    /^(?!\uE000\d+\uE001 ?(?:per|\/) ?\p{L}+ over )(.+) over ((?:[\d.,]+|an?) ?\p{L}+|\uE000\d+\uE001)$/iu,
+    ([a, t], cx, ev) => {
+      const v = ev(a),
+        k = ev(t);
+      return isRate(v) && v.u.some(([u, p]) => p === -1 && u.time) && isTime(k) ? times(v, k, 1, cx) : null;
+    },
+  ],
   // net per month over 12 months
   [
     'rent = $1,200\nnet = rent × 2\nnet per month over 12 months',
-    /^(.+?) ?(?:per|\/) ?(day|week|month|year) over (.+)$/i,
+    /^(.+?) ?(?:per|\/) ?(day|week|month|year) over ((?!.* (?:in|to|as) ).+)$/i,
     ([a, w, t], cx, ev) => {
       const v = ev(a),
         k = ev(t);

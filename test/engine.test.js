@@ -1366,3 +1366,22 @@ test('the square root of a sum in brackets', () =>
     ['2 × square root of (9 × 9)', '18'],
     ['square root of 81 + 1', '10'],
   ]));
+test('a rate over a time is multiplied, and a named amount is split up', () => {
+  each([
+    ['$24,000 per year over 6 months', '$12,000.00'],
+    ['$100/month over 2 years in EUR', '€2,160.00'],
+    ['60 miles/hour over 2 hours', '120 mi'],
+    ['$24,000 over 6 months', '$4,000.00/month'],
+  ]);
+  assert.equal(answers('pay = $50/hour\npay over 8 hours')[1], '$400.00');
+  assert.equal(answers('net = $2,400\nnet per month over 12 months')[1], '$200.00/month');
+});
+test('names that end in a letter', () =>
+  each([
+    ['item a $81', '$81.00'],
+    ['Plan A $20', '$20.00'],
+    ['Model X $80,000', '$80,000.00'],
+    ['team a 12 km', '12 km'],
+    ['half a $80', null],
+    ['hours x $25', null], // hours has no value yet
+  ]));
