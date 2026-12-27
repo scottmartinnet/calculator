@@ -106,15 +106,12 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
   const clearSheet = () => view.dispatch({ changes: { from: 0, to: view.state.doc.length }, userEvent: 'delete' });
 
   /* ---------- one press: tap, or hold and slide to an option ---------- */
-  // more: [{ label, run }]; hold: takes over the gesture; repeat: tap again while held
-  function press(b, { tap, more, hold, repeat }) {
+  // more: [{ label, run }]; repeat: tap again while held
+  function press(b, { tap, more, repeat }) {
     let timer,
       mode = '',
       popup,
-      picked = -1,
-      x0 = 0,
-      y0 = 0,
-      grip;
+      picked = -1;
     const highlight = (k) => {
       picked = k;
       [...popup.children].forEach((c, i) => c.classList.toggle('on', i === k));
@@ -135,7 +132,6 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
       popup?.remove();
       popup = null;
       mode = '';
-      root.classList.remove('tracking');
     };
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -147,8 +143,6 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
       }
       b.classList.add('down');
       mode = 'down';
-      x0 = e.clientX;
-      y0 = e.clientY;
       if (repeat) {
         tap();
         const again = () => {
@@ -161,16 +155,9 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
         }, HOLD);
         return;
       }
-      if (more || hold)
-        timer = setTimeout(() => {
-          if (hold) {
-            mode = 'hold';
-            grip = hold();
-          } else open();
-        }, HOLD);
+      if (more) timer = setTimeout(open, HOLD);
     });
     b.addEventListener('pointermove', (e) => {
-      if (mode === 'hold') grip(e.clientX - x0, e.clientY - y0);
       if (mode !== 'popup') return;
       const boxes = [...popup.children].map((c) => c.getBoundingClientRect()),
         key = b.getBoundingClientRect();
@@ -195,7 +182,7 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
     b.addEventListener('click', (e) => {
       if (e.detail === 0) tap();
     }); // keyboards and screen readers
-    if (more || hold) b.classList.add('has-more');
+    if (more) b.classList.add('has-more');
     return b;
   }
   const options = (list) => (list.length ? list.map((t) => ({ label: t.trim(), run: () => type(t) })) : undefined);
@@ -211,22 +198,6 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
         },
       },
     ];
-  };
-
-  // Holding 2 turns the pad into a trackpad for the cursor.
-  const trackpad = () => {
-    let col = 0,
-      line = 0;
-    root.classList.add('tracking');
-    const step = (want, have, back, on) => {
-      for (; have < want; have++) on(view);
-      for (; have > want; have--) back(view);
-      return have;
-    };
-    return (dx, dy) => {
-      col = step(Math.round(dx / 10), col, cursorCharLeft, cursorCharRight);
-      line = step(Math.round(dy / 28), line, cursorLineUp, cursorLineDown);
-    };
   };
 
   /* ---------- keys ---------- */
@@ -274,7 +245,7 @@ export function createKeypad(view, { desk = false, onHide } = {}) {
       ],
     }),
     digit('1'),
-    digit('2', { hold: trackpad }),
+    digit('2'),
     digit('3'),
     op('−', ['(', ')']),
     key('%', 'digit', 'Percent', { tap: () => type('%'), more: options(['% of ', '% off ', '% on ']) }),

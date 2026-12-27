@@ -40,7 +40,6 @@ export function showHelp() {
             line('Hold a currency', 'pins it to the front of the row'),
             line('Hold a dotted key', 'slide to a symbol and let go'),
             line('Top right key', 'changes the row above the digits'),
-            line('Hold 2 and slide', 'moves the cursor'),
             line('Hold 9', 'arrow keys'),
             line('Hold delete', 'slide left to clear the line'),
           ]
