@@ -10,7 +10,7 @@ import { searchSheets, trash, drawList } from './ui/list.js';
 import { loadGlobals, keepRatesFresh } from './ui/rates.js';
 import { showSettings, apply } from './ui/settings.js';
 import { copyLines, copyItems, sendItems } from './ui/share.js';
-import { create, neighbours, open, openFirst, createWithHeading, showTitle, save, leave } from './ui/sheets.js';
+import { create, neighbours, open, openFirst, createWithHeading, showTitle, settle, save, leave } from './ui/sheets.js';
 import { touch, $, app, MOD } from './ui/state.js';
 import * as store from './store.js';
 import { settings, DEFINITIONS } from './store.js';
@@ -87,6 +87,7 @@ for (const [id, name] of [
   ['more', 'more'],
 ])
   $(id).append(icon(name));
+if (!touch) for (const b of document.querySelectorAll('header button')) b.title = b.ariaLabel;
 
 // On a computer the keypad is there when asked for, and the choice is remembered.
 function showKeypad(on) {
@@ -99,6 +100,7 @@ function showKeypad(on) {
   app.pad?.refresh();
   app.view.focus();
   app.view.dispatch({ effects: EditorView.scrollIntoView(app.view.state.selection.main.head) });
+  requestAnimationFrame(settle);
 }
 
 // Swiping sideways below the last line changes between the letters and the number pad.

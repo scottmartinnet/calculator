@@ -16,7 +16,7 @@ export function showHelp() {
     el('h2', {}, 'How it works'),
     el(
       'dl',
-      {},
+      { class: 'scroll' },
       line('rent = $2,000', 'names a value for lines below'),
       line('+ 5%', 'at the start of a line, carries on from the answer above'),
       line('total', 'adds up the lines above'),
@@ -66,8 +66,9 @@ export function showHelp() {
             line(`${MOD === '⌘' ? '⌘' : 'Ctrl+'}click a sheet`, 'selects several; Shift+click for a run of them'),
           ]),
     ),
-    el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => d.close() }, 'Done')),
+    el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', autofocus: true, onclick: () => d.close() }, 'Done')),
   );
+  d.classList.add('tall');
 }
 
 // Everything that can be typed, with a search. Tapping an example puts it on a new line of the sheet.

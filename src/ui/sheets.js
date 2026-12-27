@@ -168,7 +168,16 @@ export function open(id, focus = true) {
   });
   if (focus && !locked) app.view.focus();
   showTitle();
-  requestAnimationFrame(showTitle);
+  requestAnimationFrame(() => {
+    settle();
+    showTitle();
+  });
+}
+// A sheet that fits on the screen is shown from its top.
+export function settle() {
+  const { view } = app;
+  if (view.lineBlockAt(view.state.doc.length).bottom + view.documentPadding.top <= view.scrollDOM.clientHeight)
+    view.scrollDOM.scrollTop = 0;
 }
 // The sheet's title is its first line. Once that has scrolled away the bar at the top shows it, where the list of sheets doesn't.
 export function showTitle() {
@@ -180,6 +189,9 @@ export function showTitle() {
   const listed = !narrow.matches && settings.sidebar,
     gone = app.view.scrollDOM.scrollTop > app.view.lineBlockAt(doc.line(n).from).bottom;
   $('sheet-title').textContent = app.current === DEFINITIONS || (!listed && gone) ? name : '';
+  $('sheet-title')
+    .closest('main')
+    .classList.toggle('scrolled', app.view.scrollDOM.scrollTop > 4);
   document.title = name ? `${name} – Calculator` : 'Calculator';
 }
 const visible = () =>

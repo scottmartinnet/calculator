@@ -18,6 +18,13 @@
   --blue: light-dark(#d9e8fb, #22394f);
   --pink: light-dark(#fadce4, #4f2836);
 }
+/* Set here and not from the script: the build rewrites light-dark() by looking at these. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
 * {
   box-sizing: border-box;
 }
@@ -150,6 +157,22 @@ button {
   align-items: center;
   border-radius: 8px;
 }
+@media (hover: hover) {
+  #list li:hover {
+    background: color-mix(in srgb, var(--wash) 55%, transparent);
+  }
+  summary:hover,
+  .side-foot button:hover {
+    color: var(--ink);
+  }
+  #new:hover,
+  .buttons button:hover {
+    filter: brightness(0.95);
+  }
+  #total:hover {
+    border-color: var(--dim);
+  }
+}
 #list li.on {
   background: var(--wash);
 }
@@ -190,6 +213,10 @@ button {
   .more-btn:focus-visible {
     opacity: 1;
   }
+}
+.touch .more-btn {
+  min-width: 44px;
+  height: 44px;
 }
 summary {
   display: flex;
@@ -253,6 +280,10 @@ header {
   align-items: center;
   padding: 6px 10px 0;
   padding-top: max(6px, env(safe-area-inset-top));
+  border-bottom: 1px solid transparent;
+}
+.scrolled header {
+  border-color: var(--line);
 }
 #sheet-title {
   flex: 1;
@@ -264,7 +295,9 @@ header {
   text-overflow: ellipsis;
 }
 #hint {
-  margin: 0;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
   padding: 4px 24px;
   color: var(--dim);
 }
@@ -272,7 +305,9 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin: 4px 24px;
+  width: calc(100% - 32px);
+  max-width: 848px;
+  margin: 4px auto;
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--wash);
@@ -284,9 +319,6 @@ header {
 #editor {
   flex: 1;
   min-height: 0;
-  width: 100%;
-  max-width: 880px;
-  margin: 0 auto;
 }
 html:not(.no-sidebar) #side:not([popover]) ~ main #new2 {
   display: none;
@@ -303,6 +335,7 @@ html:not(.no-sidebar) #side:not([popover]) ~ main #new2 {
     system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
+  padding: 0 max(0px, (100% - 880px) / 2); /* the scrollbar stays at the edge of the window */
   overflow-x: hidden;
   touch-action: pan-y pinch-zoom;
 }
@@ -826,6 +859,11 @@ dialog > input {
   border-radius: 8px;
   background: var(--bg);
 }
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
 .ref {
   flex: 1;
   min-height: 0;
@@ -918,9 +956,15 @@ dd {
 }
 .touch.typing #total {
   position: static;
-  align-self: flex-end;
-  margin: 0 12px 6px;
-  padding: 4px 12px;
+  justify-content: flex-end;
+  padding: 6px 16px;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.touch.typing #total:not([hidden]) + #pad .keypad {
+  border-top: 0;
 }
 .touch .toast {
   bottom: 50%;
@@ -1096,6 +1140,14 @@ dd {
 }
 
 @media (max-width: 760px) {
+  #hint {
+    padding: 4px 16px;
+  }
+  dl div {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 7px 0;
+  }
   .cm-editor .cm-line {
     padding-left: 16px;
     padding-right: 6px;
@@ -1114,14 +1166,33 @@ dd {
     font-size: 16px;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .menu,
+  dialog,
+  .toast {
+    transition: opacity 0.12s;
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  #side[popover]:popover-open {
+    transition: translate 0.18s ease-out;
+    @starting-style {
+      translate: -100% 0;
+    }
+  }
+}
 #print {
   display: none;
 }
 @media print {
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+  }
   body {
     display: block;
     height: auto;
-    color-scheme: light;
   }
   #side,
   main,

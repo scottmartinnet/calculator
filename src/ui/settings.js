@@ -11,8 +11,13 @@ import { app, $, touch, several } from './state.js';
 import * as store from '../store.js';
 import { settings, DEFINITIONS } from '../store.js';
 
+// The phone's own bar at the top, in the page's colors.
+const BARS = { light: '#fbfbf9', dark: '#17191a' };
 export function apply() {
-  document.documentElement.style.colorScheme = settings.theme === 'auto' ? '' : settings.theme;
+  document.documentElement.dataset.theme = settings.theme;
+  document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => {
+    m.content = BARS[settings.theme] ?? Object.values(BARS)[i];
+  });
   document.documentElement.style.setProperty('--size', `${settings.size}px`);
   document.documentElement.style.setProperty('--align', settings.align);
   document.documentElement.style.setProperty('--answers', settings.answerAlign);
@@ -74,7 +79,7 @@ export function showSettings() {
       ['center', 'Center'],
       ['right', 'Right'],
     ],
-    tabs = el('div', { class: 'tabs', role: 'tablist' });
+    tabs = el('div', { class: 'tabs', role: 'tablist', tabIndex: -1 });
   const show = (name) => {
     openTab = name;
     for (const t of tabs.children) {
@@ -279,6 +284,7 @@ export function showSettings() {
   );
   d.classList.add('settings');
   show(openTab);
+  tabs.querySelector('[aria-selected=true]').focus();
 }
 function restoreMenu(at, file, d) {
   const days = store.dailyBackups();

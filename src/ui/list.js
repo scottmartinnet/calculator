@@ -27,7 +27,7 @@ const when = (t) => {
 };
 const lineCount = (s) => {
   const n = s.text.split('\n').filter((l) => l.trim()).length;
-  return `${n} ${n === 1 ? 'line' : 'lines'}`;
+  return n ? `${n} ${n === 1 ? 'line' : 'lines'}` : 'Empty';
 };
 const openGroups = new Set(['']);
 // Several sheets chosen at once: with ⌘ or Shift and a click, or from a sheet's menu.
