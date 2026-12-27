@@ -975,6 +975,7 @@ dd {
   bottom: 50%;
 }
 .keypad {
+  position: relative;
   padding: 8px 8px max(6px, env(safe-area-inset-bottom));
   background: var(--panel);
   border-top: 1px solid var(--line);
@@ -1087,16 +1088,19 @@ dd {
 .cursor .cursorpad {
   display: grid;
 }
-.tracking .key > *,
-.tracking .key::after {
-  visibility: hidden;
-}
-.tracking .key,
-.tracking .suggest {
-  color: transparent;
+.tracking .key {
+  opacity: 0.35;
 }
 .tracking .suggest {
   visibility: hidden;
+}
+.tracking::before {
+  content: 'Slide to move the cursor';
+  position: absolute;
+  inset: 8px 0 auto;
+  line-height: 42px;
+  text-align: center;
+  color: var(--dim);
 }
 .padbar {
   display: flex;
