@@ -1229,6 +1229,16 @@ test('a total used again is not added to the sheet total', () => {
   assert.equal(total('$10\n$20\ntotal\n15% of total'), '$34.50');
   assert.equal(total('$10\n$20\ntotal\ntotal + 10%'), '$33.00');
 });
+test('a share of an earlier line is added beside it in the sheet total', () => {
+  const total = (src) => sheetTotal(calculate(src, { ...opts, ids: [1, 2, 3] }).results, 'total', opts);
+  for (const src of ['123\n⟦1⟧ × 15%', '123\n15% of ⟦1⟧', '123\n× 15%']) assert.equal(total(src), '141.45', src);
+  assert.equal(total('rent = $2,000\nrent × 15%'), '$2,300.00');
+  assert.equal(total('tax = 8%\n$100\n⟦2⟧ × tax'), '$108.00');
+  assert.equal(total('123\n⟦1⟧ + 15%'), '141.45');
+  assert.equal(total('123\n⟦1⟧ × 115%'), '141.45');
+  assert.equal(total('rent = $2,000\nrent × 12'), '$24,000.00');
+  assert.equal(total('3 kg\n12 kg\n+ $5'), '15 kg');
+});
 test('names that are also units, and names with signs in them', () => {
   const last = (src) => answers(src).at(-1);
   for (const [src, a] of [

@@ -123,6 +123,7 @@ class Sheet {
       name: null,
       op: null,
       tags: [],
+      links: new Map(), // placeholder -> the row whose answer it stands for
       cx: { ...this.setting, vals: [], hasInput: false, uses: new Set() },
     };
     try {
@@ -136,6 +137,7 @@ class Sheet {
       return this.record(line, this.workOut(line));
     } catch (e) {
       if (!(e instanceof CalcError)) throw e;
+      for (const [put, row] of line.links) if (put !== line.carried) this.use(row);
       return { kind: 'none', error: e.message || undefined, part: e.message ? this.soFar(line) : undefined, name: line.name };
     }
   }
@@ -161,8 +163,9 @@ class Sheet {
     }
     line.body = line.body.replace(/⟦(-?\d+)⟧/g, (r, id) => {
       const ref = id < 0 ? { v: this.results[-id - 1].value, row: -id - 1 } : this.refs[id] || fail('linked line has no answer above');
-      this.use(ref.row);
-      return ` ${this.put({ cx }, ref.v)} `;
+      const put = this.put({ cx }, ref.v);
+      line.links.set(put, ref.row);
+      return ` ${put} `;
     });
   }
 
@@ -319,8 +322,10 @@ class Sheet {
     const { prev } = this;
     if (this.isBullet(line.body)) line.body = line.body.replace(/^\s*[*×]\s+/, '');
     if (prev && this.carriesOn(line)) {
-      line.carried = line.usesPrev = true;
-      line.body = `${this.put(line, prev)} ${line.body}`;
+      line.usesPrev = true;
+      line.carried = this.put(line, prev);
+      line.links.set(line.carried, this.prevRow);
+      line.body = `${line.carried} ${line.body}`;
     }
     line.body = line.body.replace(/\b(prev|previous|ans)\b/gi, (r) => {
       if (this.has(r)) return r;
@@ -371,14 +376,16 @@ class Sheet {
     const look = { ...opts.format, ...opts.formats?.[row] },
       shown = format(v, cx, { ...look, exact: !!name });
     if (name) v = this.define(name, v, text);
-    for (const n of cx.uses) if (n in this.defined) this.use(this.defined[n]);
+    const whole = this.shareOf(line);
+    for (const row of line.links.values()) if (row !== whole) this.use(row);
+    for (const n of cx.uses) if (n in this.defined && this.defined[n] !== whole) this.use(this.defined[n]);
     if (op && name in this.defined) this.use(this.defined[name]);
-    if (line.usesPrev && this.prevRow >= 0) this.use(this.prevRow);
+    if (line.usesPrev && this.prevRow >= 0 && this.prevRow !== whole) this.use(this.prevRow);
     if (name) this.defined[name] = row;
     if (!name && !((look.dp ?? v.dp) > 2) && look.cents !== false) v = cents(v); // a name keeps the full amount, and shows it
     if (line.carried) {
       this.chained = row;
-      totals.replace(this.prevRow);
+      if (whole === null) totals.replace(this.prevRow);
     }
 
     const said = text.replace(/#\S+/g, '').trim();
@@ -409,6 +416,17 @@ class Sheet {
       sums,
       aside,
     };
+  }
+  // "rent × 15%" and "15% of rent" are amounts beside the rent, which still counts itself; "rent + 15%" has the rent in it.
+  // The row of that whole, or null.
+  shareOf({ written, links }) {
+    const m = /^(.+?) ?[×*x] ?(.+)$/.exec(written.trim()) || /^(.+?) of (.+)$/i.exec(written.trim());
+    if (!m) return null;
+    const rate = (s) =>
+      /^[\d.]+ ?%$/.test(s) ? parseFloat(s) / 100 : this.vars[s.toLowerCase()]?.t === 'pct' ? this.vars[s.toLowerCase()].n : 1;
+    const [a, b] = [m[1].trim(), m[2].trim()],
+      whole = rate(a) < 1 ? b : rate(b) < 1 ? a : null;
+    return whole === null ? null : (links.get(whole) ?? this.defined[whole.toLowerCase()] ?? null);
   }
   define(name, v, text) {
     if (/(?:per|\/|each) ?(?:person|head|guest)?\s*$/i.test(text)) v = { ...v, each: true };
