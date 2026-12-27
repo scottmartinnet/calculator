@@ -1,4 +1,4 @@
-The names of places and their time zones in src/places.js were made from these packages,
+The names of places and their time zones in src/places.ts were made from these packages,
 all under the MIT License, whose text follows:
 
 city-timezones, by Kevin Roberts

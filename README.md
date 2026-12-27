@@ -33,7 +33,7 @@ Clearing the site's data deletes your sheets, so keep a copy with **Settings →
     npm install
     npm start
 
-`npm test` runs the tests. `npm run phone` serves it to other devices on your network.
+`npm test` runs the tests, and `npm run check` checks the types. `npm run phone` serves it to other devices on your network.
 Pushing to `main` runs the tests and deploys to GitHub Pages.
 
 ## How it works
