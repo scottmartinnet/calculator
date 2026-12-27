@@ -8,6 +8,8 @@ import { isPlain, isMoney, num } from './values.js';
 export const hold = (v, cx) => `\uE000${cx.vals.push(v) - 1}\uE001`;
 export const HOLD = '\uE000(\\d+)\uE001';
 export const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Whether a text uses a name, as a whole word.
+export const mentions = (name, s) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(name)}(?![\\p{L}\\p{N}_])`, 'iu').test(s);
 
 // After a slash, a name that is also a unit is the unit in 60 km/h and $20/day, and the name in a/b, 100 / h and $100 / days.
 function rateUnit(before, name, cx) {
@@ -27,7 +29,7 @@ export function holdVariables(s, cx) {
   s = s.replace(/\b(over|for|after|in) (years|months)( \2)?(?= (?:at|with|compound\w*)\b|$)/gi, (r, w, n) => { const v = cx.vars[n.toLowerCase()]; if (!v || !isPlain(v)) return r; cx.uses?.add(n.toLowerCase()); return `${w} ${v.n} ${n}`; });
   const names = Object.keys(cx.vars).sort((a, b) => b.length - a.length);
   // hours × rate, with hours = 6 and rate = $95/hour: the 6 are hours
-  const per = /[×*]|\bx\b|\btimes\b/i.test(s) ? [...names.filter((k) => cx.vars[k].t === 'num' && new RegExp(`(?<![\\p{L}\\p{N}_])${esc(k)}(?![\\p{L}\\p{N}_])`, 'iu').test(s)).map((k) => cx.vars[k].u.find(([, p]) => p === -1)?.[0]), ...[...s.matchAll(/[$€£¥₹] ?[\d.,]+ ?(?:\/|per) ?(\p{L}+)/gu)].map((m) => findUnit(m[1])?.[0][0])].filter(Boolean) : [];
+  const per = /[×*]|\bx\b|\btimes\b/i.test(s) ? [...names.filter((k) => cx.vars[k].t === 'num' && mentions(k, s)).map((k) => cx.vars[k].u.find(([, p]) => p === -1)?.[0]), ...[...s.matchAll(/[$€£¥₹] ?[\d.,]+ ?(?:\/|per) ?(\p{L}+)/gu)].map((m) => findUnit(m[1])?.[0][0])].filter(Boolean) : [];
   const counted = (n) => { const v = cx.vars[n]; if (!per.length || !isPlain(v)) return v; for (const w of n.replace(/\bovertime\b/, 'hours').split(' ')) { const us = /s$/.test(w) && w.length > 3 && findUnit(w); if (us && us.length === 1 && us[0][1] === 1 && per.some((u) => key(u.dim) === key(us[0][0].dim))) return num(v.n, us); } return v; };
   for (const n of names) {
     const guard = findUnit(n) || (n.includes('/') && unitExpr(n)) ? '(?<!\\d\\s?)(?<!°\\s?)(?<!\\b(?:in|to|as|per)\\s)(?<![\\p{L}\\p{N}_])' : '(?<!°\\s?)(?<![\\p{L}_]\\d*)';

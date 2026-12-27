@@ -1,112 +1,20 @@
+// A sheet: statements worked out from top to bottom.
 import { toUS } from '../numbers.js';
-import { units } from '../units.js';
 import { zoneOffset } from '../zones.js';
-import { findUnit, key, defineUnit } from './amounts.js';
+import { findUnit, defineUnit } from './amounts.js';
 import { times, plus } from './arithmetic.js';
 import { custom, configure } from './context.js';
-import { DAYS, MON } from './dates.js';
-import { FUNCS } from './functions.js';
+import { evaluateLine } from './entries.js';
 import { TAX } from './phrases.js';
-import { esc, hold } from './placeholders.js';
+import { esc, hold, mentions } from './placeholders.js';
 import { evaluate } from './read.js';
-import { num, isMoney, CalcError, fail, isTime } from './values.js';
+import { Totals, addUp, avg } from './totals.js';
+import { isMoney, CalcError, fail } from './values.js';
 import { format, toLocal, cents } from './write.js';
 
-const DANGLING = /(?:\s*[-+*/×÷−^(=<>]|\s+(?:to|in|into|of|on|off|as|at|for|after|before|over|until|till|through|and|or|per|is|plus|minus|times|from|by|than|between))+\s*$/i;
-function finished(s) {
-  s = s.replace(/(?:\s*\))+\s*$/, (r, at) => (DANGLING.test(s.slice(0, at)) || /\(\s*$/.test(s.slice(0, at)) ? '' : r));          // brackets close themselves: (3 +)
-  s = s.replace(DANGLING, '');
-  const open = (s.match(/\(/g) || []).length - (s.match(/\)/g) || []).length;
-  return s.trim() && open > 0 ? s + ')'.repeat(open) : s;
-}
-// The amount at the end of an entry with other numbers in it: "3 beers $24", "12/25 $45", "Apt 4 rent $900". "3 x Soda $1.99" is three of them.
-const LISTNO = /^\d{1,3}[.)] (?=[^\d]*\p{L}|[$€£¥₹]? ?\d[\d,.]*$)/u, SLASHED = '\\d{1,2}/\\d{1,2}(?:/(?:\\d\\d){1,2})?';
-const ASKS = /\b(?:what|is|as|than|from|between|until|since|of|off|on|per|if|then|sum|average|total|times|plus|minus|less|percent|and|or|over|after|before|at|by|in|to|each|with)\b/i;
-function entry(body, cx) {
-  const s = body.trim().replace(/\s+/g, ' ');
-  if (LISTNO.test(s)) return evaluateLine(s.replace(LISTNO, ''), cx);
-  const date = new RegExp(`^${SLASHED}[ :,-]+(?=\\p{L}|[$€£¥₹])`, 'u').exec(s);
-  if (date) return evaluateLine(s.slice(date[0].length), cx);
-  const day = new RegExp(`^(?:${DAYS.join('|')}|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)|${MON} \\d{1,2}(?:st|nd|rd|th)?)(?:,? (?:19|20)\\d\\d)?(?: ?[-–—:] (?=[$€£¥₹]? ?\\d|\\p{L})|, (?=[$€£¥₹]? ?\\d))`, 'iu').exec(s);          // Dec 1 - 45 miles
-  if (day) return evaluateLine(s.slice(day[0].length), cx);
-  const price = /^([$€£¥₹] ?\d[\d,.]*) for (?:an? |\d[\d,.]* ?)[\p{L} -]+$/u.exec(s);          // $4.99 for 12 oz
-  if (price && !/ each$/i.test(s)) return evaluate(price[1], cx);
-  const m = /^([^$€£¥₹+*/×÷=%^()⟦\uE000]*[^$€£¥₹+*/×÷=%^()⟦\uE000\s-]) ([$€£¥₹] ?\d[\d,.]*[kKmM]?(?: ?(?:\/|per) ?\p{L}+)?|\d[\d,.]* ?(?:\p{L}+|°\p{L}))$/u.exec(s);
-  if (!m || !/\p{L}/u.test(m[1]) || !/\d/.test(m[1]) || ASKS.test(m[1]) || /\d$/.test(m[1]) && !/\p{L}+ #?\d+$/u.test(m[1])) return null;
-  const words = m[1].toLowerCase(), money = /^[$€£¥₹]/.test(m[2]);
-  if (Object.keys(cx.vars).some((n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(n)}(?![\\p{L}\\p{N}_])`, 'u').test(words))) return null;
-  if (!money && [...words.matchAll(/\d ?(\p{L}+)/gu)].some((w) => findUnit(w[1]))) return null;
-  const v = evaluate(m[2], cx), n = /^(\d+)(?: x (?=\S)| ?x (?=\p{L}))/iu.exec(m[1]);
-  // 2 lbs chicken $4.99/lb
-  if (money && v.u.length === 2 && v.u[1][1] === -1) for (const [, q, w] of words.matchAll(/(?<![\d.])(\d[\d,.]*) ?(\p{L}+)/gu)) { const us = findUnit(w); if (us?.length === 1 && key(us[0][0].dim) === key(v.u[1][0].dim)) return times(num(+q.replace(/,/g, ''), us), v, 1, cx); }
-  if (!isMoney(v) && !(v.t === 'num' && v.u.length)) return null;
-  return n ? times(v, num(+n[1]), 1, cx) : v;
-}
-function evaluateLine(body, cx) {
-  try { return evaluate(body, cx); } catch (e) {
-    if (!(e instanceof CalcError) || e.message) throw e;
-    // $12 for lunch and $4 for coffee: amounts of money joined by "and" are added
-    const list = body.split(/\s+and\s+|,\s+(?:and\s+)?/i);
-    if (list.length > 1 && !/\b(?:back|got|refund\w*|returned|discount|coupon|off|change|owes?|was|now|from|sold|earned)\b/i.test(body)) try { const all = list.map((x) => evaluate(x, cx)); if (all.every((v) => isMoney(v) && v.u.length === 1)) return all.reduce((a, b) => plus(a, b, 1, cx)); } catch (x) { if (!(x instanceof CalcError)) throw x; }
-    const last = entry(body, cx);
-    if (last) return last;
-    const rest = finished(body);
-    if (rest === body || !rest.trim()) throw e;
-    return evaluate(rest, cx);
-  }
-}
 export const NAMED = /^\s*((?:\d+(?:st|nd|rd|th) |(?:19|20)\d\d )?\p{L}(?:[\p{L}\p{N}_ '’&-]|(?<=\p{L})\/(?=\p{L}[^=/]*=\s*[^\s=])|(?<=[\p{L} ])%|(?<= )\([\p{L} ]+\))*?)\s*([-+*/×÷])?=(?!=)/u;          // also what the editor takes for a name
 const NAME = new RegExp(NAMED.source + '\\s*(.*)$', 'u');
 const LABEL = /^((?:[^:]*[\p{L})"][^:]*)):(?:\s+|$)(.*)$/u;
-function addUp(vals, cx) {
-  if (!vals.length) fail();
-  // $95/hour among hours is what they cost, not one more of them
-  const price = (v) => v.t === 'num' && v.u.length === 2 && v.u[0][0].cur && v.u[1][1] === -1, amount = (v) => v.t === 'num' && v.u.length === 1 && !v.u[0][0].cur;
-  if (vals.some(price) && vals.some(amount) && vals.every((v) => price(v) || amount(v) || v.t === 'pct')) vals = vals.filter((v) => !price(v));
-  // 2h 30m and then 45m on its own: minutes
-  if (vals.some((v) => isTime(v))) vals = vals.map((v) => (v.t === 'num' && v.u.length === 1 && v.u[0][1] === 1 && v.u[0][0] === units.m ? num(v.n, [[units.min, 1]]) : v));
-  if (vals.some((v) => v.u?.some(([u]) => u.cur))) vals = vals.filter((v) => !v.title);          // "Invoice 2" is a title, not 2
-  vals = vals.map((v) => (v.off ? { ...times(v, num(1), -1, cx), n: -Math.abs(v.n), off: undefined } : v));
-  const flat = vals.filter((v) => v.t !== 'pct');
-  let pcts = vals.filter((v) => v.t === 'pct');
-  if (!flat.length) return pcts.reduce((a, b) => plus(a, b, 1, cx));
-  pcts = pcts.filter((v) => !v.found);            // "tax 8%" applies to the rest; "30 is what % of 90" is only an answer
-  // What is taken off comes first; tax and tip are then each worked out on the same amount.
-  const net = pcts.filter((v) => v.n < 0).reduce((a, b) => plus(a, b, 1, cx), flat.reduce((a, b) => plus(a, b, 1, cx))), added = pcts.filter((v) => v.n >= 0);
-  return added.length ? plus(net, added.reduce((a, b) => ({ ...a, n: a.n + b.n })), 1, cx) : net;
-}
-const avg = (vals, cx) => times(addUp(vals, cx), num(vals.length), -1, cx);
-
-// One figure for a set of answers; null when they don't belong together.
-export function summarize(values, kind, opts = {}) {
-  const cx = { rates: opts.rates, now: Date.now() };
-  try {
-    if (kind === 'count') return String(values.length);
-    const v = kind === 'average' ? avg(values, cx) : kind === 'median' ? FUNCS.median({ t: 'list', items: values }, cx) : addUp(values, cx);
-    return format(v, cx, opts.format);
-  } catch (e) {
-    if (e instanceof CalcError) return null;
-    throw e;
-  }
-}
-// The running total: every line once, whether it stands alone, went into a total, or was used by a later line.
-export function sheetTotal(results, kind, opts) {
-  const lines = results.filter((r) => r.kind === 'value' && !r.used);
-  const pick = kind === 'total' ? results.filter((r) => r.kind === 'total' ? !r.used && !r.aside : r.kind === 'value' && !r.used && !r.aside && !r.summed) : lines;
-  return results.filter((r) => r.value).length > 1 && pick.length ? summarize(pick.map((r) => r.value), kind, opts) : null;
-}
-// When the lines don't belong together: the last ones that do, as { text, lines }.
-export function lastTotal(results, kind, opts) {
-  const all = results.filter((r) => (kind === 'total' && r.kind === 'total' ? !r.used && !r.aside : r.kind === 'value' && !r.used && !(kind === 'total' && r.aside) && !(kind === 'total' && r.summed))).map((r) => r.value);
-  let fits = 1, not = all.length;                 // halving in on it: a long sheet is not added up once per line
-  while (not - fits > 1) { const n = (fits + not) >> 1; if (summarize(all.slice(-n), kind, opts) === null) not = n; else fits = n; }
-  return all.length > 2 && fits > 1 ? { text: summarize(all.slice(-fits), kind, opts), lines: fits } : null;
-}
-// The same for chosen lines, where a total counts only if the lines it adds up were not chosen too.
-export function rangeTotal(results, rows, kind, opts) {
-  const chosen = new Set(rows), pick = results.filter((r, i) => chosen.has(i) && r.value && !r.sums?.some((k) => chosen.has(k)));
-  return pick.length > 1 || (pick.length && chosen.size > 1) ? summarize(pick.map((r) => r.value), kind, opts) : null;
-}
 // Where a line mentions others by number, as in line3 + 5. Not in a label, a note or a quotation, or where line3 is a value's own name.
 export function lineRefs(text, names) {
   const skip = LABEL.exec(text), from = skip ? text.length - skip[2].length : 0, end = /(^|\s)\/\/.*$/.exec(text)?.index ?? text.length;
@@ -118,167 +26,302 @@ const OFF = /^(?:[\p{L}' -]*\s)?(?:discount|coupon|rebate|voucher|markdown)\s*[:
 const TITLE = /^(?:invoice|quote|order|week|day|month|year|trip|phase|part|chapter|room|section|version|project|budget|sprint|(?:party|table|group|class|team) of)\s+#?\d+$|^\p{L}[\p{L} ]* (?:19|20)\d\d$/iu;
 const TAXNAME = new RegExp(`^${TAX}$`, 'i');
 
-export function calculate(source, opts = {}) {
-  const at = opts.now ?? new Date();
-  const zone = opts.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const utc = +at, now = utc + zoneOffset(zone, utc) * 6e4;
-  const vars = Object.assign(Object.create(null), opts.globals), names = new Set(Object.keys(vars)), gone = new Set(), refs = {}, results = [], tags = {};
-  configure(opts);
-  const defined = {};                             // name -> the line that last gave it a value
-  let block = [], rows = [], prev = null, prevRow = -1, lastSum = null, subs = [], chained = -1;
-  // What a total adds up. Discounts, taxes and shares under a total change that total, and "total" takes in the subtotals above it.
-  const adjusts = () => lastSum && block.length > 0 && block.every((v) => (v.t === 'pct' ? !v.found : v.off || v.ofPart || (v.t === 'num' && v.n < 0 && !v.ofSum)));
-  const pool = (word) => {
-    const from = !/^sub/i.test(word) && subs.length ? subs : adjusts() ? [lastSum] : [];
-    const seen = block.some((v) => v.ofSum !== 'view') ? block.filter((v) => v.ofSum !== 'view') : block;          // budget - total only looks at the lines above
-    return { vals: [...from.map((x) => x.v), ...seen], rows: [...from.map((x) => x.row), ...rows], from };
-  };
+// Runs something that may not work out: null then, and anything but a wrong sum still stops the program.
+const attempt = (f) => { try { return f(); } catch (e) { if (e instanceof CalcError) return null; throw e; } };
 
-  for (const [row, raw] of toUS(source, opts.format?.region).split('\n').entries()) {
-    const line = raw.replace(/(^|\s)\/\/.*$/, '');
-    if (/^\s*#{1,6}\s/.test(line)) { block = []; rows = []; subs = []; prev = lastSum = null; results.push({ kind: 'heading' }); continue; }
-    if (/^\s*-{3,}\s*$/.test(line)) { block = []; rows = []; subs = []; lastSum = null; if (!opts.keepNames) { for (const t in tags) delete tags[t]; for (const n in vars) if (vars[n] !== opts.globals?.[n]) { if (opts.globals && n in opts.globals) vars[n] = opts.globals[n]; else { delete vars[n]; gone.add(n); } } } results.push({ kind: 'divider' }); continue; }
-    if (!line.trim()) { results.push({ kind: 'blank', canTotal: block.length > 1 }); continue; }
+class Sheet {
+  results = [];
+  tags = {};                    // tag -> the values that have it
+  refs = {};                    // line id -> its value and row, for linked answers
+  defined = {};                 // name -> the row that last gave it a value
+  gone = new Set();             // names that ended at a divider
+  totals = new Totals();
+  prev = null;                  // the answer above, and where it is
+  prevRow = -1;
+  chained = -1;                 // the last row that carried on from the one above
 
-    const cx = { vals: [], vars, now, utc, zone, rates: opts.rates, past: opts.past, dayFirst: opts.dayFirst, hasInput: false, uses: new Set() };
-    let usesPrev = false, carried = false, sumOf = null, ofSum = false;
-    let written0 = '', name = null, op = null, body = line, written = null, isTotal = false, isTagSum = false, again = false, part = false, averages = false;
-    try {
-      for (const { from, to, n } of lineRefs(body, new Set(Object.keys(vars))).reverse()) {
-        if (!results[n - 1]?.value) { cx.hasInput = true; fail(`line ${n} has no answer above`); }
-        body = `${body.slice(0, from)}⟦-${n}⟧${body.slice(to)}`;
-      }
-      // ⟦7⟧ stands for the answer of the line whose id is 7
-      // A linked answer beside another value has a sign missing: multiplying them would look like a real answer.
-      if (/⟦/.test(body) && !/\b(?:max|min|sum|average|avg|mean|median|count|gcd|lcm|total)\b/i.test(body)) {
-        const known = Object.keys(vars).map(esc).join('|'), value = `[\\d$€£¥₹⟦]${known && `|(?:${known})(?![\\p{L}\\p{N}_])`}`, before = `[\\d%⟧]${known && `|(?<![\\p{L}\\p{N}_])(?:${known})`}`;
-        if (new RegExp(`⟧\\s*(?:${value})|(?:${before})\\s*⟦`, 'iu').test(body)) fail('needs a sign between the values');
-      }
-      body = body.replace(/⟦(-?\d+)⟧/g, (r, id) => {
-        const ref = id < 0 ? { v: results[-id - 1].value, row: -id - 1 } : refs[id] || fail('linked line has no answer above');
-        results[ref.row].used = cx.hasInput = true;
-        return ` ${hold(ref.v, cx)} `;
-      });
-      let m = LABEL.exec(body);
-      if (m) body = m[2] || (/^\s*(?:sub|grand )?total\s*:/i.test(body) && (block.length || subs.length) ? m[1] : '');          // "Total:" on its own is a total
-      // if … then x = 5 else x = 6
-      if ((m = /^\s*if\s+(.+?)\s+then\s+(.+?)(?:\s+else\s+(.+))?\s*$/i.exec(body)) && NAME.test(m[2])) {
-        cx.hasInput = true;
-        const c = evaluate(m[1], cx);
-        if (c.t !== 'bool') fail();
-        body = c.b ? m[2] : m[3];
-        if (!body) { results.push({ kind: 'blank' }); continue; }
-      }
-      // 1 crate = 12 lb, signup = new unit
-      if ((m = /^\s*1\s+(\p{L}[\p{L} -]*?)\s*=\s*(\S.*)$/u.exec(body)) && !findUnit(m[1])?.some(([u]) => u.cur || u.time)) {
-        cx.hasInput = true;
-        const v = evaluate(m[2], cx);
-        defineUnit(m[1], v, cx);
-        results.push({ kind: 'unit' });
-        continue;
-      }
-      if ((m = /^\s*(\p{L}[\p{L} -]*?)\s*=\s*new unit\s*$/iu.exec(body))) { defineUnit(m[1], null, cx); results.push({ kind: 'unit' }); continue; }
-      if ((m = NAME.exec(body)) && !/^if\s/i.test(m[1])) { name = m[1].trim().toLowerCase(); op = m[2]; body = m[3]; }
-      body = body.replace(/=\s*$/, '').trim();
-      // "half of 80 =" is a sum with its equals sign, not a name waiting for a value
-      if (!body && name && !op && !(name in vars)) {
-        const said = m[1].trim(), was = cx.hasInput;
-        cx.hasInput = true;
-        try { const v = evaluate(said, cx); if (!v.loose && (/\d/.test(said) || !block.length)) { name = null; body = said; } } catch (e) { if (!(e instanceof CalcError)) throw e; }
-        cx.hasInput = was;
-      }
-      if (!body && name && !op && block.length) body = 'total';       // "x =" names the subtotal
-      if (!body) { results.push({ kind: name ? 'pending' : 'blank' }); continue; }
+  constructor(opts) {
+    const at = opts.now ?? new Date(), zone = opts.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, utc = +at;
+    this.opts = opts;
+    this.vars = Object.assign(Object.create(null), opts.globals);
+    this.names = new Set(Object.keys(this.vars));
+    this.setting = { vars: this.vars, now: utc + zoneOffset(zone, utc) * 6e4, utc, zone, rates: opts.rates, past: opts.past, dayFirst: opts.dayFirst };
+  }
+  has(name) { return name.toLowerCase() in this.vars; }
+  use(row) { this.results[row].used = true; }
+  count(rows) { for (const row of rows || []) this.results[row].summed = true; }
 
-      const mine = [];
-      body = body.replace(/\b(total|sum|average|avg|mean) (?:of )?#([\p{L}\p{N}_-]+)/giu, (r, k, t) => { cx.hasInput = isTagSum = true; const vs = tags[t.toLowerCase()] || fail(`nothing tagged #${t} above`); return hold(/^(t|s)/i.test(k) ? addUp(vs, cx) : avg(vs, cx), cx); });
-      body = body.replace(/(?:^|\s)#([\p{L}][\p{L}\p{N}_-]*)/gu, (r, t) => { mine.push(t.toLowerCase()); return ' '; });
+  add(raw, row) {
+    const text = raw.replace(/(^|\s)\/\/.*$/, '');
+    this.results.push(this.marker(text) || this.answer(text, row));
+  }
 
-      // total, average and the previous answer
-      const word = /^(total|subtotal|grand total|sum|average|avg)(?=\s*$|\s*[-+*/×÷^]|\s+(?:in|as|to|less|plus|minus|times|over|per|divided|split|rounded|with|by|for)\s)/i.exec(body);
-      // Just under a total, or in the middle of a line, "total" is only being used: total / 3, 15% of total.
-      const used = !('total' in vars) && !('subtotal' in vars && /\bsubtotal\b/i.test(body)) && (/^(?:sub)?total(?=\s*\S)/i.exec(body) && subs.length < 2 && lastSum && (!block.length || block.every((v, i) => v.ofSum || (results[rows[i]].name && new RegExp(`(?<![\\p{L}\\p{N}_])${esc(results[rows[i]].name)}(?![\\p{L}\\p{N}_])`, 'iu').test(body)))) ? word : /(?<=(\S+)\s*(?:\b(?:of|on|off)\b(?: the)?|[-+*/×÷])\s*)(?:sub)?total(?=$|\s+(?:as|in|to)\s+\S+$)/i.exec(body));
-      if (used && (block.length || lastSum) && (used === word || /[\d%\uE001]$/.test(used[1]) || used[1].toLowerCase() in vars)) {
-        cx.hasInput = true;
-        // Lines that only look at the last total are not part of it: budget - total, twice, gives the same answer twice.
-        // After a total line, "total" means that line: savings - total. Before one, it is everything above but the amount it is taken from.
-        let mid = { vals: [] };
-        if (!lastSum || adjusts()) mid = pool('total');
-        else if (subs.length > 1) mid = { vals: subs.map((x) => x.v) };
-        if (!lastSum && /[-−–]\s*$/.test(body.slice(0, used.index))) { const from = body.slice(0, used.index).replace(/[-−–]\s*$/, '').trim().toLowerCase(), k = rows.findIndex((r) => results[r].name === from); if (k >= 0 && block.length > 1) mid = { vals: block.filter((_, i) => i !== k) }; }
-        const fresh = used !== word && mid.vals.length > 0;
-        ofSum = used !== word && (/\bof(?: the)?\s*$/i.test(body.slice(0, used.index)) ? 'part' : /\bo(?:n|ff)(?: the)?\s*$/i.test(body.slice(0, used.index)) ? 'whole' : 'view');
-        if (!fresh) {          // the same money said another way, so not added to the next total
-          again = used === word;
-          part = again && /^\s*(?:[/÷]|in\b|as\b|to\b)/i.test(body.slice(used[0].length));          // a share of it, or another currency: the total itself still counts
-          if (used === word && !part && !/\bof(?: the)?\s*$/i.test(body.slice(0, used.index))) { results[lastSum.row].used = true; for (const k of lastSum.open || []) results[k].summed = true; if (!part) { if (!rows.some((k) => results[k].name)) { for (const k of rows) results[k].summed = true; block = []; rows = []; } } }
-        }
-        body = body.slice(0, used.index) + hold(fresh ? addUp(mid.vals, cx) : lastSum.v, cx) + body.slice(used.index + used[0].length);
-      } else if (word && !(word[1].toLowerCase() in vars)) {
-        cx.hasInput = isTotal = true;
-        written0 = word[1];
-        averages = /^a/i.test(word[1]);
-        // total + tax, with tax = 8% among the lines above: once is enough
-        const rest = body.slice(word[0].length), twice = rows.filter((k) => results[k].name && results[k].value.t === 'pct' && new RegExp(`^\\s*[-+]\\s*${esc(results[k].name)}\\s*$`, 'i').test(rest));
-        for (const k of twice) { const i = rows.indexOf(k); rows.splice(i, 1); block.splice(i, 1); }
-        sumOf = averages ? { vals: block.length || !lastSum ? block : lastSum.vals, rows, from: [] } : pool(word[1]);
-        if (!sumOf.vals.length) fail('nothing above to add up');
-        sumOf.v = averages ? avg(sumOf.vals, cx) : addUp(sumOf.vals, cx);
-        // A share or another currency is only another look at the lines above, which still count themselves.
-        part = !averages && /^\s*(?:[/÷]|in\b|as\b|to\b|per\b|split\b|divided\b)/i.test(body.slice(word[0].length));
-        body = hold(sumOf.v, cx) + body.slice(word[0].length);
-      }
-      if (/^\s*[*×]\s+[$€£¥₹]/.test(body) ? !prev || isMoney(prev) : /^\s*[*×]\s+\p{L}/u.test(body) && !Object.keys(vars).some((n) => body.trim().slice(1).trim().toLowerCase().startsWith(n)) && !/^\s*[*×]\s+(?:\p{L}+\s*\(|(?:pi|half|a|an|the|one|two|three|twice|double|sqrt|square|cube)\b)/iu.test(body)) body = body.replace(/^\s*[*×]\s+/, '');          // * Milk $3: a list
-      if (opts.carry !== false && (/^[+*/×÷^]/.test(body.trim()) || (/^[-−–]\s/.test(body.trim()) && (/^[-−–]\s+[^\p{L}]/u.test(body.trim()) || Object.keys(vars).some((n) => body.trim().slice(1).trim().toLowerCase() === n)) && prevRow === row - 1 && (chained === prevRow || lastSum?.row === prevRow))) && prev && !(prevRow === row - 1 && /^\+/.test(body.trim()) && prev.minus)) { cx.hasInput = usesPrev = carried = true; body = hold(prev, cx) + ' ' + body; }
-      body = body.replace(/\b(prev|previous|ans)\b/gi, (r) => (r.toLowerCase() in vars ? r : prev ? ((cx.hasInput = usesPrev = true), hold(prev, cx)) : fail('no answer above')));
-
-      cx.hasInput ||= /\d/.test(body) || Object.keys(vars).some((n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(n)}(?![\\p{L}\\p{N}_])`, 'iu').test(body));
-      for (const n of gone) if (/[-+*/×÷^=]/.test(body) && new RegExp(`(?<![\\p{L}\\p{N}_])${esc(n)}(?![\\p{L}\\p{N}_])`, 'iu').test(body)) fail(`${n} ended at the divider`);
-      if (/^[a-df-z]\s*[-+]\s*\S/i.test(body) && !(body[0].toLowerCase() in vars)) fail();          // x + 1, before x has a value
-      written = body;
-      let v = evaluateLine(body, cx);
-      delete v.group;
-      if (v.loose) v = { ...v, loose: undefined };
-      if (v.t === 'pct' && /\b(?:is|as|what|to|in|of)\b|[*/×÷+]/i.test(body)) v = { ...v, found: true };
-      if (op) v = (/[-+]/.test(op) ? plus : times)(vars[name] || fail(`${name} has no value yet`), v, /[+*×]/.test(op) ? 1 : -1, cx);
-      if (opts.localUnits) v = toLocal(v, body, opts.system, cx);
-      const look = { ...opts.format, ...opts.formats?.[row] };
-      const shown = format(v, cx, { ...look, exact: !!name });
-      if (name) { if (/(?:per|\/|each) ?(?:person|head|guest)?\s*$/i.test(line)) v = { ...v, each: true }; if (v.t === 'pct' && TAXNAME.test(name)) v = { ...v, tax: true }; vars[name] = v; names.add(name); gone.delete(name); }
-      for (const n of cx.uses) if (n in defined) results[defined[n]].used = true;
-      if (op && name in defined) results[defined[name]].used = true;
-      if (usesPrev && prevRow >= 0) results[prevRow].used = true;
-      if (name) defined[name] = row;
-      if (!name && !((look.dp ?? v.dp) > 2) && look.cents !== false) v = cents(v);          // a name keeps the full amount, and shows it
-      let sums, aside = part || undefined;
-      if (carried) { chained = row; if (rows.at(-1) === prevRow) { rows.pop(); block.pop(); } if (subs.at(-1)?.row === prevRow) subs.pop(); }
-      const said = line.replace(/#\S+/g, '').trim();
-      if (!op && OFF.test(said)) v = { ...v, off: true };
-      if (!name && TITLE.test(said)) v = { ...v, title: true };
-      if (isTotal) {
-        aside = averages || part || undefined;
-        if (!aside) { sums = sumOf.rows; for (const k of sums) { results[k].summed = true; if (sumOf.from.some((x) => x.row === k)) { results[k].used = true; for (const j of results[k].open || []) results[j].summed = true; } } }
-        if (!averages) {
-          const next = { v: part ? sumOf.v : v, row, vals: sumOf.vals, open: part ? sumOf.rows : undefined };
-          if (/^sub/i.test(written0) && !part) subs = [...subs.filter((x) => !sumOf.from.includes(x)), next]; else subs = [];
-          lastSum = next;
-        }
-        if (!averages) { block = []; rows = []; }
-      } else if (!op && !isTagSum && !again) {
-        if (ofSum === 'whole') { for (const k of rows) results[k].summed = true; block = []; rows = []; }          // 8% on total: the new total
-        block.push(ofSum ? { ...v, ofSum, ofPart: ofSum === 'part' } : v); rows.push(row); }
-      for (const t of mine) (tags[t] ||= []).push(v);
-      prev = /^[-−–]\s/.test(said) && !carried ? { ...v, minus: true } : v; prevRow = row;
-      if (opts.ids?.[row]) refs[opts.ids[row]] = { v, row };
-      results.push({ kind: isTotal ? 'total' : 'value', text: shown, value: v, name, phrase: cx.phrase || undefined, canTotal: block.length > 1 || undefined, used: isTagSum || undefined, sums, aside });
-    } catch (e) {
-      if (!(e instanceof CalcError)) throw e;
-      // While "200 kg in l" is on its way to "lb", the editor can show the part before it.
-      let part;
-      const before = e.message && written?.replace(/\s*(?:\s(?:in|to|as)\s|[-+*/×÷−])\s*\S+\s*$/i, '');
-      if (before && before !== written) try { part = format(evaluateLine(before, cx), cx, opts.format); } catch (x) { if (!(x instanceof CalcError)) throw x; }
-      results.push({ kind: 'none', error: e.message || undefined, part, name });
+  // Headings, dividers and blank lines.
+  marker(text) {
+    if (/^\s*#{1,6}\s/.test(text)) { this.totals.clear(); this.prev = null; return { kind: 'heading' }; }
+    if (/^\s*-{3,}\s*$/.test(text)) { this.totals.clear(); if (!this.opts.keepNames) this.forget(); return { kind: 'divider' }; }
+    return text.trim() ? null : { kind: 'blank', canTotal: this.totals.items.length > 1 };
+  }
+  // A divider ends the names above it, apart from those defined for every sheet.
+  forget() {
+    const { globals = {} } = this.opts;
+    this.tags = {};
+    for (const n in this.vars) {
+      if (this.vars[n] === globals[n]) continue;
+      if (n in globals) this.vars[n] = globals[n]; else { delete this.vars[n]; this.gone.add(n); }
     }
   }
-  return { results, names: [...names], vars, units: custom, canTotal: block.length > 1 };
+
+  answer(text, row) {
+    // body is what is left to work out; the steps below take the rest of the line off it, or put answers into it.
+    const line = { text, row, body: text, name: null, op: null, tags: [], cx: { ...this.setting, vals: [], hasInput: false, uses: new Set() } };
+    try {
+      this.readLinks(line);
+      this.readLabel(line);
+      const instead = this.readCondition(line) || this.readUnit(line) || this.readName(line);
+      if (instead) return instead;
+      this.readTags(line);
+      this.readTotal(line);
+      this.readPrevious(line);
+      return this.record(line, this.workOut(line));
+    } catch (e) {
+      if (!(e instanceof CalcError)) throw e;
+      return { kind: 'none', error: e.message || undefined, part: e.message ? this.soFar(line) : undefined, name: line.name };
+    }
+  }
+  put(line, v) { line.cx.hasInput = true; return hold(v, line.cx); }
+
+  // line3, and ⟦7⟧ for the answer of the line whose id is 7
+  readLinks(line) {
+    const { cx } = line, names = Object.keys(this.vars);
+    for (const { from, to, n } of lineRefs(line.body, new Set(names)).reverse()) {
+      if (!this.results[n - 1]?.value) fail(`line ${n} has no answer above`);
+      line.body = `${line.body.slice(0, from)}⟦-${n}⟧${line.body.slice(to)}`;
+    }
+    // A linked answer beside another value has a sign missing: multiplying them would look like a real answer.
+    if (/⟦/.test(line.body) && !/\b(?:max|min|sum|average|avg|mean|median|count|gcd|lcm|total)\b/i.test(line.body)) {
+      const known = names.map(esc).join('|');
+      const value = `[\\d$€£¥₹⟦]${known && `|(?:${known})(?![\\p{L}\\p{N}_])`}`, before = `[\\d%⟧]${known && `|(?<![\\p{L}\\p{N}_])(?:${known})`}`;
+      if (new RegExp(`⟧\\s*(?:${value})|(?:${before})\\s*⟦`, 'iu').test(line.body)) fail('needs a sign between the values');
+    }
+    line.body = line.body.replace(/⟦(-?\d+)⟧/g, (r, id) => {
+      const ref = id < 0 ? { v: this.results[-id - 1].value, row: -id - 1 } : this.refs[id] || fail('linked line has no answer above');
+      this.use(ref.row);
+      return ` ${this.put({ cx }, ref.v)} `;
+    });
+  }
+
+  // "Lunch: $12" is $12, and "Total:" on its own is a total.
+  readLabel(line) {
+    const m = LABEL.exec(line.body);
+    if (!m) return;
+    const total = /^\s*(?:sub|grand )?total\s*:/i.test(line.body) && (this.totals.items.length || this.totals.subs.length);
+    line.body = m[2] || (total ? m[1] : '');
+  }
+
+  // if … then x = 5 else x = 6
+  readCondition(line) {
+    const m = /^\s*if\s+(.+?)\s+then\s+(.+?)(?:\s+else\s+(.+))?\s*$/i.exec(line.body);
+    if (!m || !NAME.test(m[2])) return null;
+    line.cx.hasInput = true;
+    const c = evaluate(m[1], line.cx);
+    if (c.t !== 'bool') fail();
+    line.body = c.b ? m[2] : m[3];
+    return line.body ? null : { kind: 'blank' };
+  }
+
+  // 1 crate = 12 lb, signup = new unit
+  readUnit(line) {
+    let m = /^\s*1\s+(\p{L}[\p{L} -]*?)\s*=\s*(\S.*)$/u.exec(line.body);
+    if (m && !findUnit(m[1])?.some(([u]) => u.cur || u.time)) {
+      line.cx.hasInput = true;
+      defineUnit(m[1], evaluate(m[2], line.cx), line.cx);
+      return { kind: 'unit' };
+    }
+    m = /^\s*(\p{L}[\p{L} -]*?)\s*=\s*new unit\s*$/iu.exec(line.body);
+    if (!m) return null;
+    defineUnit(m[1], null, line.cx);
+    return { kind: 'unit' };
+  }
+
+  // rent = $2,000, rent += $50, and "trip cost =" for the subtotal
+  readName(line) {
+    const { cx } = line, m = NAME.exec(line.body), above = this.totals.items.length;
+    if (m && !/^if\s/i.test(m[1])) { line.name = m[1].trim().toLowerCase(); line.op = m[2]; line.body = m[3]; }
+    line.body = line.body.replace(/=\s*$/, '').trim();
+    if (line.body) return null;
+    if (line.name && !line.op) {
+      // "half of 80 =" is a sum with its equals sign, not a name waiting for a value
+      if (!(line.name in this.vars)) {
+        const said = m[1].trim(), was = cx.hasInput;
+        cx.hasInput = true;
+        const v = attempt(() => evaluate(said, cx));
+        cx.hasInput = was;
+        if (v && !v.loose && (/\d/.test(said) || !above)) { line.name = null; line.body = said; return null; }
+      }
+      if (above) { line.body = 'total'; return null; }
+    }
+    return { kind: line.name ? 'pending' : 'blank' };
+  }
+
+  // $12 lunch #food, total of #food
+  readTags(line) {
+    line.body = line.body.replace(/\b(total|sum|average|avg|mean) (?:of )?#([\p{L}\p{N}_-]+)/giu, (r, k, t) => {
+      const vals = this.tags[t.toLowerCase()] || fail(`nothing tagged #${t} above`);
+      line.isTagSum = true;
+      return this.put(line, (/^(t|s)/i.test(k) ? addUp : avg)(vals, line.cx));
+    });
+    line.body = line.body.replace(/(?:^|\s)#([\p{L}][\p{L}\p{N}_-]*)/gu, (r, t) => { line.tags.push(t.toLowerCase()); return ' '; });
+  }
+
+  // "total" and "average": a line that adds up, or one that uses a total in a sum
+  readTotal(line) {
+    const { totals } = this, { body } = line;
+    const word = /^(total|subtotal|grand total|sum|average|avg)(?=\s*$|\s*[-+*/×÷^]|\s+(?:in|as|to|less|plus|minus|times|over|per|divided|split|rounded|with|by|for)\s)/i.exec(body);
+    const used = this.totalUsed(body, word);
+    if (used && (totals.items.length || totals.last) && (used === word || /[\d%\uE001]$/.test(used[1]) || this.has(used[1]))) this.useTotal(line, used, used === word);
+    else if (word && !this.has(word[1])) this.makeTotal(line, word);
+  }
+  // Just under a total, or in the middle of a line, "total" is only being used: total / 3, 15% of total.
+  totalUsed(body, word) {
+    const { totals, results } = this;
+    if ('total' in this.vars || ('subtotal' in this.vars && /\bsubtotal\b/i.test(body))) return null;
+    const only = ({ v, row }) => v.ofSum || (results[row].name && mentions(results[row].name, body));          // lines that look at the total, or are named here
+    if (/^(?:sub)?total(?=\s*\S)/i.test(body) && totals.subs.length < 2 && totals.last && totals.items.every(only)) return word;
+    return /(?<=(\S+)\s*(?:\b(?:of|on|off)\b(?: the)?|[-+*/×÷])\s*)(?:sub)?total(?=$|\s+(?:as|in|to)\s+\S+$)/i.exec(body);
+  }
+  useTotal(line, used, first) {
+    const { totals, results } = this, { cx, body } = line, before = body.slice(0, used.index), after = body.slice(used.index + used[0].length);
+    cx.hasInput = true;
+    const takes = /[-−–]\s*$/, vals = totals.within(takes.test(before) ? before.replace(takes, '').trim().toLowerCase() : null);
+    // How the line looks at the total, so that budget - total, twice, gives the same answer twice.
+    line.ofSum = first ? false : /\bof(?: the)?\s*$/i.test(before) ? 'part' : /\bo(?:n|ff)(?: the)?\s*$/i.test(before) ? 'whole' : 'view';
+    if (first) {          // the same money said another way, so not added to the next total
+      line.again = true;
+      line.part = /^\s*(?:[/÷]|in\b|as\b|to\b)/i.test(after);          // a share of it, or another currency: the total itself still counts
+      if (!line.part) {
+        this.use(totals.last.row);
+        this.count(totals.last.open);
+        if (!totals.items.some(({ row }) => results[row].name)) { this.count(totals.items.map((x) => x.row)); totals.items = []; }
+      }
+    }
+    line.body = before + hold(!first && vals.length ? addUp(vals, cx) : totals.last.v, cx) + after;
+  }
+  makeTotal(line, word) {
+    const { totals, results } = this, { cx } = line, rest = line.body.slice(word[0].length);
+    cx.hasInput = line.isTotal = true;
+    line.isSub = /^sub/i.test(word[1]);
+    line.isAverage = /^a/i.test(word[1]);
+    // total + tax, with tax = 8% among the lines above: once is enough
+    totals.items = totals.items.filter(({ row }) => !(results[row].name && results[row].value.t === 'pct' && new RegExp(`^\\s*[-+]\\s*${esc(results[row].name)}\\s*$`, 'i').test(rest)));
+    const own = totals.items.map((x) => x.v), sum = line.isAverage ? { vals: own.length || !totals.last ? own : totals.last.vals } : totals.pool(word[1]);
+    if (!sum.vals.length) fail('nothing above to add up');
+    sum.v = (line.isAverage ? avg : addUp)(sum.vals, cx);
+    // A share or another currency is only another look at the lines above, which still count themselves.
+    line.part = !line.isAverage && /^\s*(?:[/÷]|in\b|as\b|to\b|per\b|split\b|divided\b)/i.test(rest);
+    line.sum = sum;
+    line.body = hold(sum.v, cx) + rest;
+  }
+
+  // The answer above: named, or understood when the line starts with a sign.
+  readPrevious(line) {
+    const { prev } = this;
+    if (this.isBullet(line.body)) line.body = line.body.replace(/^\s*[*×]\s+/, '');
+    if (prev && this.carriesOn(line)) { line.carried = line.usesPrev = true; line.body = `${this.put(line, prev)} ${line.body}`; }
+    line.body = line.body.replace(/\b(prev|previous|ans)\b/gi, (r) => {
+      if (this.has(r)) return r;
+      if (!prev) fail('no answer above');
+      line.usesPrev = true;
+      return this.put(line, prev);
+    });
+  }
+  // * Milk $3: a list
+  isBullet(body) {
+    if (/^\s*[*×]\s+[$€£¥₹]/.test(body)) return !this.prev || isMoney(this.prev);
+    if (!/^\s*[*×]\s+\p{L}/u.test(body)) return false;
+    const rest = body.trim().slice(1).trim().toLowerCase();
+    return !Object.keys(this.vars).some((n) => rest.startsWith(n)) && !/^(?:\p{L}+\s*\(|(?:pi|half|a|an|the|one|two|three|twice|double|sqrt|square|cube)\b)/iu.test(rest);
+  }
+  carriesOn({ body, row }) {
+    if (this.opts.carry === false) return false;
+    const s = body.trim(), below = this.prevRow === row - 1;
+    if (/^[+*/×÷^]/.test(s)) return !(below && s[0] === '+' && this.prev.minus);
+    // "- $20" under an amount is an amount of its own, unless that one is a total or already carried on.
+    if (!/^[-−–]\s/.test(s) || !below || (this.chained !== this.prevRow && this.totals.last?.row !== this.prevRow)) return false;
+    return /^[-−–]\s+[^\p{L}]/u.test(s) || this.has(s.slice(1).trim());
+  }
+
+  workOut(line) {
+    const { cx, body, name, op } = line, { opts, vars } = this;
+    cx.hasInput ||= /\d/.test(body) || Object.keys(vars).some((n) => mentions(n, body));
+    if (/[-+*/×÷^=]/.test(body)) for (const n of this.gone) if (mentions(n, body)) fail(`${n} ended at the divider`);
+    if (/^[a-df-z]\s*[-+]\s*\S/i.test(body) && !this.has(body[0])) fail();          // x + 1, before x has a value
+    line.written = body;
+    let v = evaluateLine(body, cx);
+    delete v.group;
+    if (v.loose) v = { ...v, loose: undefined };
+    if (v.t === 'pct' && /\b(?:is|as|what|to|in|of)\b|[*/×÷+]/i.test(body)) v = { ...v, found: true };
+    if (op) v = (/[-+]/.test(op) ? plus : times)(vars[name] || fail(`${name} has no value yet`), v, /[+*×]/.test(op) ? 1 : -1, cx);
+    return opts.localUnits ? toLocal(v, body, opts.system, cx) : v;
+  }
+
+  // Writes the answer, and keeps what later lines need to know about it.
+  record(line, v) {
+    const { row, name, op, cx, text } = line, { opts, results, totals } = this;
+    const look = { ...opts.format, ...opts.formats?.[row] }, shown = format(v, cx, { ...look, exact: !!name });
+    if (name) v = this.define(name, v, text);
+    for (const n of cx.uses) if (n in this.defined) this.use(this.defined[n]);
+    if (op && name in this.defined) this.use(this.defined[name]);
+    if (line.usesPrev && this.prevRow >= 0) this.use(this.prevRow);
+    if (name) this.defined[name] = row;
+    if (!name && !((look.dp ?? v.dp) > 2) && look.cents !== false) v = cents(v);          // a name keeps the full amount, and shows it
+    if (line.carried) { this.chained = row; totals.replace(this.prevRow); }
+
+    const said = text.replace(/#\S+/g, '').trim();
+    if (!op && OFF.test(said)) v = { ...v, off: true };
+    if (!name && TITLE.test(said)) v = { ...v, title: true };
+    const aside = (line.isTotal && line.isAverage) || line.part || undefined, sums = line.isTotal && !aside ? line.sum.rows : undefined;
+    if (line.isTotal) this.closeTotal(line, v);
+    else if (!op && !line.isTagSum && !line.again) {
+      if (line.ofSum === 'whole') { this.count(totals.items.map((x) => x.row)); totals.items = []; }          // 8% on total: the new total
+      totals.items.push({ v: line.ofSum ? { ...v, ofSum: line.ofSum, ofPart: line.ofSum === 'part' } : v, row, name });
+    }
+    for (const t of line.tags) (this.tags[t] ||= []).push(v);
+    this.prev = /^[-−–]\s/.test(said) && !line.carried ? { ...v, minus: true } : v;
+    this.prevRow = row;
+    if (opts.ids?.[row]) this.refs[opts.ids[row]] = { v, row };
+    return { kind: line.isTotal ? 'total' : 'value', text: shown, value: v, name, phrase: cx.phrase || undefined, canTotal: totals.items.length > 1 || undefined, used: line.isTagSum || undefined, sums, aside };
+  }
+  define(name, v, text) {
+    if (/(?:per|\/|each) ?(?:person|head|guest)?\s*$/i.test(text)) v = { ...v, each: true };
+    if (v.t === 'pct' && TAXNAME.test(name)) v = { ...v, tax: true };
+    this.vars[name] = v;
+    this.names.add(name);
+    this.gone.delete(name);
+    return v;
+  }
+  closeTotal({ sum, part, isSub, isAverage, row }, v) {
+    if (isAverage) return;
+    const { totals, results } = this;
+    if (!part) {
+      this.count(sum.rows);
+      for (const x of sum.from) { this.use(x.row); this.count(results[x.row].open); }
+    }
+    totals.last = { v: part ? sum.v : v, row, vals: sum.vals, open: part ? sum.rows : undefined };
+    totals.subs = isSub && !part ? [...totals.subs.filter((x) => !sum.from.includes(x)), totals.last] : [];
+    totals.items = [];
+  }
+
+  // While "200 kg in l" is on its way to "lb", the editor can show the part before it.
+  soFar({ written, cx }) {
+    const before = written?.replace(/\s*(?:\s(?:in|to|as)\s|[-+*/×÷−])\s*\S+\s*$/i, '');
+    return before && before !== written ? attempt(() => format(evaluateLine(before, cx), cx, this.opts.format)) ?? undefined : undefined;
+  }
+}
+
+export function calculate(source, opts = {}) {
+  configure(opts);
+  const sheet = new Sheet(opts);
+  toUS(source, opts.format?.region).split('\n').forEach((raw, row) => sheet.add(raw, row));
+  return { results: sheet.results, names: [...sheet.names], vars: sheet.vars, units: custom, canTotal: sheet.totals.items.length > 1 };
 }
