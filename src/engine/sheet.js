@@ -123,7 +123,8 @@ class Sheet {
       name: null,
       op: null,
       tags: [],
-      cx: { ...this.setting, vals: [], hasInput: false },
+      cx: { ...this.setting, vals: [], hasInput: false, uses: new Set() },
+      from: [], // the rows whose answers it uses by link or as the one above
     };
     try {
       this.readLinks(line);
@@ -161,6 +162,7 @@ class Sheet {
     }
     line.body = line.body.replace(/⟦(-?\d+)⟧/g, (r, id) => {
       const ref = id < 0 ? { v: this.results[-id - 1].value, row: -id - 1 } : this.refs[id] || fail('linked line has no answer above');
+      line.from.push(ref.row);
       return ` ${this.put({ cx }, ref.v)} `;
     });
   }
@@ -247,8 +249,12 @@ class Sheet {
 
   // "total" and "average": a line that adds up, or one that uses a total in a sum
   readTotal(line) {
-    const { totals } = this,
-      { body } = line;
+    const { totals } = this;
+    // total × 15% is 15% of total
+    const by = /^\s*(?:(?:sub)?total\s*[×*x]\s*(?<after>.+?)|(?<before>.+?)\s*[×*x]\s*(?:sub)?total)\s*$/i.exec(line.body)?.groups,
+      rate = by && (by.after ?? by.before);
+    if (rate && !this.has('total') && !this.has('subtotal') && this.rateOf(rate) < 1) line.body = `${rate} of total`;
+    const { body } = line;
     const word =
       /^(total|subtotal|grand total|sum|average|avg)(?=\s*$|\s*[-+*/×÷^]|\s+(?:in|as|to|less|plus|minus|times|over|per|divided|split|rounded|with|by|for)\s)/i.exec(
         body,
@@ -272,6 +278,7 @@ class Sheet {
       before = body.slice(0, used.index),
       after = body.slice(used.index + used[0].length);
     cx.hasInput = true;
+    if (!first && (totals.items.length > 1 || totals.last)) this.dropRate(/^\s*(.+?)\s*(?:[×*x]|\bo[nf](?: the)?)\s*$/i.exec(before)?.[1]);
     const takes = /[-−–]\s*$/,
       vals = totals.within(takes.test(before) ? before.replace(takes, '').trim().toLowerCase() : null);
     // How the line looks at the total, so that budget - total, twice, gives the same answer twice.
@@ -291,6 +298,17 @@ class Sheet {
     }
     line.body = before + hold(!first && vals.length ? addUp(vals, cx) : totals.last.v, cx) + after;
   }
+  // 15%, or the percentage a name stands for, as a number; undefined for anything else.
+  rateOf(name) {
+    if (/^[\d.]+ ?%$/.test(name)) return parseFloat(name) / 100;
+    const v = this.vars[name.toLowerCase()];
+    return v?.t === 'pct' ? v.n : undefined;
+  }
+  // total + tax or tax of total, with tax = 8% among the lines above: once is enough
+  dropRate(name) {
+    if (name && !/%/.test(name) && this.rateOf(name) !== undefined)
+      this.totals.items = this.totals.items.filter((x) => x.row !== this.defined[name.toLowerCase()]);
+  }
   makeTotal(line, word) {
     const { totals, results } = this,
       { cx } = line,
@@ -298,11 +316,7 @@ class Sheet {
     cx.hasInput = line.isTotal = true;
     line.isSub = /^sub/i.test(word[1]);
     line.isAverage = /^a/i.test(word[1]);
-    // total + tax, with tax = 8% among the lines above: once is enough
-    totals.items = totals.items.filter(
-      ({ row }) =>
-        !(results[row].name && results[row].value.t === 'pct' && new RegExp(`^\\s*[-+]\\s*${esc(results[row].name)}\\s*$`, 'i').test(rest)),
-    );
+    this.dropRate(/^\s*[-+×*x]\s*(.+?)\s*$/i.exec(rest)?.[1]);
     const own = totals.items.map((x) => x.v),
       sum = line.isAverage ? { vals: own.length || !totals.last ? own : totals.last.vals } : totals.pool(word[1]);
     if (!sum.vals.length) fail('nothing above to add up');
@@ -319,11 +333,13 @@ class Sheet {
     if (this.isBullet(line.body)) line.body = line.body.replace(/^\s*[*×]\s+/, '');
     if (prev && this.carriesOn(line)) {
       line.carried = true;
+      line.from.push(this.prevRow);
       line.body = `${this.put(line, prev)} ${line.body}`;
     }
     line.body = line.body.replace(/\b(prev|previous|ans)\b/gi, (r) => {
       if (this.has(r)) return r;
       if (!prev) fail('no answer above');
+      line.from.push(this.prevRow);
       return this.put(line, prev);
     });
   }
@@ -369,10 +385,18 @@ class Sheet {
     const look = { ...opts.format, ...opts.formats?.[row] },
       shown = format(v, cx, { ...look, exact: !!name });
     if (name) v = this.define(name, v, text);
+    // tax = 8%, then $100 × tax: the tax is in that line now, and adding it to the total as well would charge it twice
+    for (const k of [...line.from, ...[...cx.uses].filter((n) => n in this.defined).map((n) => this.defined[n])])
+      if (results[k].value?.t === 'pct') {
+        this.use(k);
+        totals.items = totals.items.filter((x) => x.row !== k);
+      }
     if (op && name in this.defined) {
       this.use(this.defined[name]);
       const item = totals.items.find((x) => x.row === this.defined[name]);
-      if (item) Object.assign(item, { v, row }); // b += $2: the b above is this much now
+      if (item)
+        Object.assign(item, { v, row }); // b += $2: the b above is this much now
+      else if (!results[this.defined[name]].summed) totals.items.push({ v, row, name });
     }
     if (name) this.defined[name] = row;
     if (!name && !((look.dp ?? v.dp) > 2) && look.cents !== false) v = cents(v); // a name keeps the full amount, and shows it
