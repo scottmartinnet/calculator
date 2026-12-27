@@ -1173,6 +1173,28 @@ dd {
       opacity: 0;
     }
   }
+  /* The keypad slides like the phone's own keyboard. The sheet takes its new height at once: on the way down the keypad lies over it. */
+  .touch main {
+    overflow: clip;
+  }
+  .touch #pad {
+    position: absolute;
+    inset: auto 0 0;
+    translate: 0 100%;
+    pointer-events: none;
+    transition:
+      translate 0.2s cubic-bezier(0.4, 0, 1, 1),
+      display 0.2s allow-discrete;
+  }
+  .touch.typing #pad {
+    position: static;
+    translate: none;
+    pointer-events: auto;
+    transition: translate 0.25s cubic-bezier(0, 0, 0.2, 1);
+    @starting-style {
+      translate: 0 100%;
+    }
+  }
   #side[popover]:popover-open {
     transition: translate 0.18s ease-out;
     @starting-style {

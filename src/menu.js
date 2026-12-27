@@ -40,12 +40,30 @@ export const icon = (name) => {
   return s;
 };
 
+// A tap outside something open only closes it: nothing under the finger gets the tap.
+const REST = ['pointerup', 'mousedown', 'mouseup', 'click', 'contextmenu'];
+const swallow = (e) => {
+  if (e.type === 'click' && !e.detail) return letGo(); // from the keyboard
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.type === 'click') letGo();
+};
+const letGo = () => REST.forEach((t) => removeEventListener(t, swallow, true));
+addEventListener('pointerdown', letGo, true);
+export function onlyCloses(e, close) {
+  swallow(e);
+  REST.forEach((t) => addEventListener(t, swallow, true));
+  close();
+}
+
 // items: { label, run, on?, danger?, items? }, a DOM node, or '-'
 // held: opened by a finger that is still down, whose release must not count as a tap outside and close it.
 export function openMenu(at, items, { held } = {}) {
   const box = el('div', { class: 'menu', role: 'menu', popover: held ? 'manual' : 'auto' });
   const outside = (e) => {
-    if (e.type === 'keydown' ? e.key === 'Escape' : !box.contains(e.target)) box.hidePopover();
+    if (e.type === 'keydown') {
+      if (held && e.key === 'Escape') box.hidePopover();
+    } else if (!box.contains(e.target)) onlyCloses(e, () => box.hidePopover());
   };
   const fill = (list) =>
     box.replaceChildren(
@@ -80,14 +98,15 @@ export function openMenu(at, items, { held } = {}) {
   };
   fill(items);
   box.addEventListener('mousedown', (e) => e.preventDefault()); // the sheet keeps its focus, and the phone its keypad
-  document.body.append(box);
+  // Everything outside an open dialog is out of reach, so its menus go inside it.
+  (document.querySelector('dialog[open]') || document.body).append(box);
   box.addEventListener('toggle', (e) => {
     if (e.newState === 'closed') {
       box.remove();
       for (const t of ['pointerdown', 'keydown']) removeEventListener(t, outside, true);
     }
   });
-  if (held) for (const t of ['pointerdown', 'keydown']) addEventListener(t, outside, true);
+  for (const t of ['pointerdown', 'keydown']) addEventListener(t, outside, true);
   box.addEventListener('keydown', (e) => {
     const b = [...box.querySelectorAll('button')],
       k = b.indexOf(document.activeElement);

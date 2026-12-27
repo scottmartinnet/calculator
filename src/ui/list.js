@@ -1,5 +1,5 @@
 // The list of sheets, and the sidebar it is in.
-import { toast, el, copy, openMenu, icon } from '../menu.js';
+import { toast, el, copy, openMenu, onlyCloses, icon } from '../menu.js';
 import { confirmThen, ask } from './dialogs.js';
 import { apply } from './settings.js';
 import { stateOf, asText, sendItems, copyLines } from './share.js';
@@ -452,6 +452,14 @@ const fitSide = () => {
   if (narrow.matches) side.setAttribute('popover', 'auto');
   else side.removeAttribute('popover');
 };
+addEventListener(
+  'pointerdown',
+  (e) => {
+    if (side.matches('[popover]:popover-open') && !side.contains(e.target) && !document.querySelector('.menu:popover-open, dialog[open]'))
+      onlyCloses(e, closeDrawer);
+  },
+  true,
+);
 export const closeDrawer = () => {
   if (side.hasAttribute('popover') && side.matches(':popover-open')) side.hidePopover();
 };
