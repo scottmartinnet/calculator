@@ -9,7 +9,7 @@ const NUMBER = /^(?:0x([\da-f_]+)|0b([01_]+)|0o([0-7]+)|(\d{1,3}(?:,\d{3})+(?:\.
 
 export function tokenize(s, cx) {
   const out = [];
-  const dropped = [];                             // words with no meaning to us, and what follows each
+  const dropped = []; // words with no meaning to us, and what follows each
   let gap = true;
   const last = () => out[out.length - 1];
   const afterValue = () => last()?.k === 'val';
@@ -18,31 +18,60 @@ export function tokenize(s, cx) {
     out.pop();
     const t = out.at(-1);
     if (t?.k !== 'val' || t.v.t !== 'num') fail();
-    const same = t.v.u.length === 1 && us.length === 1 && t.v.u[0][0] !== us[0][0] && t.v.u[0][1] === 1 && key(t.v.u[0][0].dim) === key(us[0][0].dim);
+    const same =
+      t.v.u.length === 1 && us.length === 1 && t.v.u[0][0] !== us[0][0] && t.v.u[0][1] === 1 && key(t.v.u[0][0].dim) === key(us[0][0].dim);
     out[out.length - 1] = { ...t, v: same ? num(t.v.n, [t.v.u[0], [us[0][0], -1]]) : combine(t.v, num(1, us), -1, cx), unitDone: true };
   };
   while (s) {
     let m;
-    if (s[0] === ' ') { s = s.slice(1); gap = true; continue; }
+    if (s[0] === ' ') {
+      s = s.slice(1);
+      gap = true;
+      continue;
+    }
     const tight = !gap;
     gap = false;
-    if ((m = new RegExp('^' + HOLD).exec(s))) { out.push({ k: 'val', v: cx.vals[m[1]], held: true }); s = s.slice(m[0].length); }
-    else if ((m = NUMBER.exec(s))) {
-      const n = m[1] ? parseInt(m[1].replace(/_/g, ''), 16) : m[2] ? parseInt(m[2].replace(/_/g, ''), 2) : m[3] ? parseInt(m[3], 8) : Number(m[4].replace(/[,_]/g, '') + (m[5] || ''));
+    if ((m = new RegExp('^' + HOLD).exec(s))) {
+      out.push({ k: 'val', v: cx.vals[m[1]], held: true });
+      s = s.slice(m[0].length);
+    } else if ((m = NUMBER.exec(s))) {
+      const n = m[1]
+        ? parseInt(m[1].replace(/_/g, ''), 16)
+        : m[2]
+          ? parseInt(m[2].replace(/_/g, ''), 2)
+          : m[3]
+            ? parseInt(m[3], 8)
+            : Number(m[4].replace(/[,_]/g, '') + (m[5] || ''));
       s = s.slice(m[0].length);
       let v = num(n);
-      if (last()?.k === 'cur' && (m = /^(MM|k|K|mn|m|M|bn|b|B|tn|t|T)(?![\p{L}\d])/u.exec(s))) { v.n *= SCALE[m[1]]; s = s.slice(m[0].length); }        // $5m, £12tn
-      else      if ((m = /^(?:(k(?![\p{L}\d])|(?:K|M|B|G|bn|T)(?![\p{L}\d]|\/ ?\p{L}))|\s?(thousand|million|billion|trillion|mil|hundred)\b)/u.exec(s))) { v.n *= SCALE[m[1] || m[2]]; s = s.slice(m[0].length); }
-      if ((m = /^x(?![\p{L}\d])/u.exec(s))) { v = mult(v.n); s = s.slice(1); }
-      else if (last()?.k === 'cur' && (m = /^(K|M|B|G|bn|T)(?=\/)/.exec(s))) { v.n *= SCALE[m[1]]; s = s.slice(m[0].length); }       // $2M/year, but 5 B/s is bytes
-      if (last()?.k === 'cur') { v.u = [[out.pop().unit, 1]]; }
+      if (last()?.k === 'cur' && (m = /^(MM|k|K|mn|m|M|bn|b|B|tn|t|T)(?![\p{L}\d])/u.exec(s))) {
+        v.n *= SCALE[m[1]];
+        s = s.slice(m[0].length);
+      } // $5m, £12tn
+      else if (
+        (m = /^(?:(k(?![\p{L}\d])|(?:K|M|B|G|bn|T)(?![\p{L}\d]|\/ ?\p{L}))|\s?(thousand|million|billion|trillion|mil|hundred)\b)/u.exec(s))
+      ) {
+        v.n *= SCALE[m[1] || m[2]];
+        s = s.slice(m[0].length);
+      }
+      if ((m = /^x(?![\p{L}\d])/u.exec(s))) {
+        v = mult(v.n);
+        s = s.slice(1);
+      } else if (last()?.k === 'cur' && (m = /^(K|M|B|G|bn|T)(?=\/)/.exec(s))) {
+        v.n *= SCALE[m[1]];
+        s = s.slice(m[0].length);
+      } // $2M/year, but 5 B/s is bytes
+      if (last()?.k === 'cur') {
+        v.u = [[out.pop().unit, 1]];
+      }
       out.push({ k: 'val', v });
     } else if ((m = moneyAt(s))) {
       if (last()?.k === 'op' && last().op === '/' && !/^\s*[\d.]/.test(s.slice(m.len))) perUnit([[m.unit, 1]]);
       else if (afterValue() && isPlain(last().v)) last().v = num(last().v.n, [[m.unit, 1]]);
       else out.push({ k: 'cur', unit: m.unit });
       s = s.slice(m.len);
-    } else if ((m = /^([A-Z]{3}) ?(?:\$ ?)?(?=\d)/.exec(s)) && !afterValue() && findUnit(m[1])?.[0][0].cur) {          // USD 50, CAD$5
+    } else if ((m = /^([A-Z]{3}) ?(?:\$ ?)?(?=\d)/.exec(s)) && !afterValue() && findUnit(m[1])?.[0][0].cur) {
+      // USD 50, CAD$5
       out.push({ k: 'cur', unit: findUnit(m[1])[0][0] });
       s = s.slice(m[0].length);
     } else if ((m = /^(==|!=|>=|<=|<<|>>|[-+*×/^><!%&|])/.exec(s))) {
@@ -52,19 +81,35 @@ export function tokenize(s, cx) {
       else out.push({ k: 'op', op });
     } else {
       const v = last();
-      const canTake = (v?.k === 'val' && (isPlain(v.v) && !v.unitDone)) || (v?.k === 'op' && v.op === '/' && out[out.length - 2]?.k === 'val') || v?.k === 'art';
+      const canTake =
+        (v?.k === 'val' && isPlain(v.v) && !v.unitDone) ||
+        (v?.k === 'op' && v.op === '/' && out[out.length - 2]?.k === 'val') ||
+        v?.k === 'art';
       const u = canTake && unitAt(s);
       const inWord = u && /^in\b/.test(s) && !/^in\s*($|[-+×/*)^]|\d)/.test(s);
       if (u && !inWord) {
-        if (v.k === 'val') { v.v = num(v.v.n, u.us); v.unitDone = true; }
-        else if (v.k === 'art') { out.pop(); if (afterValue()) { out.push({ k: 'op', op: '/' }); perUnit(u.us); } else out.push({ k: 'val', v: num(1, u.us), unitDone: true }); }
-        else perUnit(u.us);
+        if (v.k === 'val') {
+          v.v = num(v.v.n, u.us);
+          v.unitDone = true;
+        } else if (v.k === 'art') {
+          out.pop();
+          if (afterValue()) {
+            out.push({ k: 'op', op: '/' });
+            perUnit(u.us);
+          } else out.push({ k: 'val', v: num(1, u.us), unitDone: true });
+        } else perUnit(u.us);
         s = s.slice(u.len);
         continue;
       }
-      if (v?.k === 'art') { out.pop(); dropped.push({ w: 'a', rest: s }); }
+      if (v?.k === 'art') {
+        out.pop();
+        dropped.push({ w: 'a', rest: s });
+      }
       m = /^[\p{L}\p{N}_'’]+/u.exec(s);
-      if (!m) { s = s.slice(1); continue; }
+      if (!m) {
+        s = s.slice(1);
+        continue;
+      }
       const w = m[0].toLowerCase();
       s = s.slice(m[0].length);
       if (w === 'a' || w === 'an') out.push({ k: 'art' });
@@ -74,9 +119,13 @@ export function tokenize(s, cx) {
       else if (w === 'e' && (!s.trim() || /^\s*[-+*×/^]/.test(s) || last()?.k === 'op')) out.push({ k: 'val', v: num(Math.E), held: true });
       else if (w === 'true' || w === 'false') out.push({ k: 'val', v: bool(w === 'true') });
       else if (Object.hasOwn(FUNCS, w) && /^\s*[\d$€£.\uE000-]/.test(s)) out.push({ k: 'fn', f: FUNCS[w] });
-      else if (['of', 'on', 'off', 'mod', 'and', 'or', 'not', 'xor'].includes(w)) out.push({ k: 'op', op: w, bits: { AND: '&', OR: '|' }[m[0]] });
+      else if (['of', 'on', 'off', 'mod', 'and', 'or', 'not', 'xor'].includes(w))
+        out.push({ k: 'op', op: w, bits: { AND: '&', OR: '|' }[m[0]] });
       else if (/^[A-Z]{1,3}$/.test(m[0]) && s[0] === '$') fail(`${m[0]}$ isn't a currency I know`);
-      else { dropped.push({ w, rest: s, tight: tight && v?.k === 'val' }); if (v?.k === 'val' && isPlain(v.v)) v.unitDone = true; }
+      else {
+        dropped.push({ w, rest: s, tight: tight && v?.k === 'val' });
+        if (v?.k === 'val' && isPlain(v.v)) v.unitDone = true;
+      }
     }
   }
   if (last()?.k === 'art') out.pop();
@@ -85,32 +134,76 @@ export function tokenize(s, cx) {
   return toks;
 }
 
-const BP = { or: 1, and: 2, '|': 5, xor: 6, '&': 7, '<<': 8, '>>': 8, '==': 4, '!=': 4, '>': 4, '<': 4, '>=': 4, '<=': 4, '+': 10, '-': 10, '×': 20, '/': 20, of: 20, on: 20, off: 20, mod: 20, '%': 20, '^': 40 };
+const BP = {
+  or: 1,
+  and: 2,
+  '|': 5,
+  xor: 6,
+  '&': 7,
+  '<<': 8,
+  '>>': 8,
+  '==': 4,
+  '!=': 4,
+  '>': 4,
+  '<': 4,
+  '>=': 4,
+  '<=': 4,
+  '+': 10,
+  '-': 10,
+  '×': 20,
+  '/': 20,
+  of: 20,
+  on: 20,
+  off: 20,
+  mod: 20,
+  '%': 20,
+  '^': 40,
+};
 
 export function parse(toks, cx) {
   // "and", "of" and "on" are usually prose; keep them only where they join two values.
   const { dropped } = toks;
-  toks = toks.filter((t, i) => !(t.k === 'op' && ['of', 'on', 'off', 'and', 'or', 'mod', 'xor', '&', '|'].includes(t.op) && (toks[i - 1]?.k !== 'val' || !['val', 'fn'].includes(toks[i + 1]?.k))));
+  toks = toks.filter(
+    (t, i) =>
+      !(
+        t.k === 'op' &&
+        ['of', 'on', 'off', 'and', 'or', 'mod', 'xor', '&', '|'].includes(t.op) &&
+        (toks[i - 1]?.k !== 'val' || !['val', 'fn'].includes(toks[i + 1]?.k))
+      ),
+  );
   let i = 0;
   const peek = () => toks[i];
   function primary() {
     const t = toks[i++];
     if (!t) fail();
-    if (t.k === 'op' && t.op === '-') { const v = expr(30); return 'n' in v ? { ...v, n: -v.n, parts: undefined } : fail(); }
+    if (t.k === 'op' && t.op === '-') {
+      const v = expr(30);
+      return 'n' in v ? { ...v, n: -v.n, parts: undefined } : fail();
+    }
     if (t.k === 'op' && t.op === '+') return expr(30);
-    if (t.k === 'op' && t.op === 'not') { const v = expr(3); return v.t === 'bool' ? bool(!v.b) : fail(); }
+    if (t.k === 'op' && t.op === 'not') {
+      const v = expr(3);
+      return v.t === 'bool' ? bool(!v.b) : fail();
+    }
     if (t.k === 'fn') return t.f(primary(), cx);
     if (t.k !== 'val') fail();
     let v = t.v;
     // 5 hours 30 minutes, 6 ft 2 in
     while (peek()?.k === 'val' && !peek().held && v.t === 'num' && v.u.length === 1 && v.u[0][1] === 1 && !v.u[0][0].cur) {
-      const b = peek().v, prev = (v.parts || [[0, v.u[0][0]]]).at(-1)[1];
+      const b = peek().v,
+        prev = (v.parts || [[0, v.u[0][0]]]).at(-1)[1];
       if (b.t !== 'num' || b.u.length !== 1 || !sameDim(v.u, b.u) || b.u[0][0].f >= prev.f) break;
       i++;
-      if (b.u[0][0].id === 'night') { v = num(convert(num(v.n, v.u), b.u, cx).n + b.n, b.u); break; }      // 1 week 1 night is 8 nights
+      if (b.u[0][0].id === 'night') {
+        v = num(convert(num(v.n, v.u), b.u, cx).n + b.n, b.u);
+        break;
+      } // 1 week 1 night is 8 nights
       v = num(v.n + convert(b, v.u, cx).n, v.u, { parts: [...(v.parts || [[v.n, v.u[0][0]]]), [b.n, b.u[0][0]]] });
     }
-    while (peek()?.k === 'op' && peek().op === '!') { i++; v = FUNCS.fact(v); }
+    while (peek()?.k === 'op' && peek().op === '!') {
+      i++;
+      v = FUNCS.fact(v);
+    }
     return v;
   }
   function expr(min) {
@@ -124,7 +217,8 @@ export function parse(toks, cx) {
         a = times(a, expr(21), 1, cx);
         continue;
       }
-      const op = t.op, bp = BP[op];
+      const op = t.op,
+        bp = BP[op];
       if (bp === undefined) fail();
       if (bp < min) return a;
       i++;
@@ -133,8 +227,10 @@ export function parse(toks, cx) {
       else if (op === '-') a = plus(a, b, -1, cx);
       else if (op === '×') a = times(a, b, 1, cx);
       else if (op === '/') a = times(a, b, -1, cx);
-      else if (op === 'of') a = isPlain(a) && b.t === 'pct' ? pct(a.n * b.n) : times(a, b, 1, cx);         // half of 50%
-      else if ((op === 'on' || op === 'off') && a.t === 'pct' && b.t === 'pct') a = pct(b.n * (1 + (op === 'on' ? a.n : -a.n)));          // 20% off 20%
+      else if (op === 'of')
+        a = isPlain(a) && b.t === 'pct' ? pct(a.n * b.n) : times(a, b, 1, cx); // half of 50%
+      else if ((op === 'on' || op === 'off') && a.t === 'pct' && b.t === 'pct')
+        a = pct(b.n * (1 + (op === 'on' ? a.n : -a.n))); // 20% off 20%
       else if (op === 'on') a = a.t === 'pct' ? plus(b, a, 1, cx) : fail();
       else if (op === 'off') a = a.t === 'pct' ? plus(b, a, -1, cx) : fail();
       else if (op === '^') a = power(a, b);
@@ -149,8 +245,8 @@ export function parse(toks, cx) {
   const v = expr(0);
   if (i < toks.length) fail();
   if (!dropped.length) return v;
-  if (!cx.hasInput) fail();       // plain prose such as "call mum today"
-  const asks = v.t === 'pct' && dropped.some((d) => /^(time|years|months|how|long)$/.test(d.w));     // "time to double at 9%", but not "tax at 8%"
+  if (!cx.hasInput) fail(); // plain prose such as "call mum today"
+  const asks = v.t === 'pct' && dropped.some((d) => /^(time|years|months|how|long)$/.test(d.w)); // "time to double at 9%", but not "tax at 8%"
   if (asks || dropped.some((d) => changes(d, v, cx))) fail();
   return isPlain(v) ? { ...v, loose: true } : v;
 }
@@ -158,13 +254,25 @@ export function parse(toks, cx) {
 // a wrong answer that looks right is worse than none.
 function changes({ w, rest, tight }, v, cx) {
   const next = rest.trim();
-  if (tight && (w.length === 1 || /\p{L}\d|\d\p{L}/u.test(w))) return true;                                     // 5q30
+  if (tight && (w.length === 1 || /\p{L}\d|\d\p{L}/u.test(w))) return true; // 5q30
   if (/^(as|cast|nearest|until|till|ago)$/.test(w)) return true;
-  if (/^(fibonacci|factorial|old|twice)$/.test(w) || (/^(primes?|factors?|divisors?|multiples|reciprocal|inverse|square|cube|mode|variance|range|perimeter|area|volume|circumference|product|quotient)$/.test(w) && /^(?:of|under|below|up to) (?:the )?[$€£\d\uE000]/.test(next)) || (/^(circle|sphere|cylinder|cone)$/.test(w) && /radius|diameter/.test(next))) return true;
-  if (v.parts && /^(in|at|for|after|before|to|off)$/.test(w) && /^\d/.test(next)) return true;          // "3 hours in 45 min" is not 3 hours 45
-  if (/^(when|root|round|average|median|deviation|gcd|lcm|than)$/.test(w) && new RegExp(`^(?:it is |it's |(?:the |of |up |down )*)(?:${HOLD}|[\\d.]+)`).test(next)) return true;
+  if (
+    /^(fibonacci|factorial|old|twice)$/.test(w) ||
+    (/^(primes?|factors?|divisors?|multiples|reciprocal|inverse|square|cube|mode|variance|range|perimeter|area|volume|circumference|product|quotient)$/.test(
+      w,
+    ) &&
+      /^(?:of|under|below|up to) (?:the )?[$€£\d\uE000]/.test(next)) ||
+    (/^(circle|sphere|cylinder|cone)$/.test(w) && /radius|diameter/.test(next))
+  )
+    return true;
+  if (v.parts && /^(in|at|for|after|before|to|off)$/.test(w) && /^\d/.test(next)) return true; // "3 hours in 45 min" is not 3 hours 45
+  if (
+    /^(when|root|round|average|median|deviation|gcd|lcm|than)$/.test(w) &&
+    new RegExp(`^(?:it is |it's |(?:the |of |up |down )*)(?:${HOLD}|[\\d.]+)`).test(next)
+  )
+    return true;
   const last = !/[\d\uE000]/.test(next.replace(/\^[23]/g, '')) && next.split(' ');
-  if (/^(to|in|into)$/.test(w) && last && (last.some((x) => findUnit(x)) || unitExpr(next))) return true;         // a conversion that was not made
+  if (/^(to|in|into)$/.test(w) && last && (last.some((x) => findUnit(x)) || unitExpr(next))) return true; // a conversion that was not made
   if (v.t !== 'date' && v.t !== 'tod') return false;
   if (/^(sunrise|sunset|next|last|this|week|month|year|number|difference)$/.test(w)) return true;
   return (v.t === 'tod' || v.time) && (/^(to|in|from|here|there|when)$/.test(w) || !!findZone(w));

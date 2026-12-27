@@ -5,12 +5,13 @@ import { fail, isPlain, num, round } from './values.js';
 const n1 = (f) => (v) => ('n' in v ? { ...v, n: f(v.n), parts: undefined } : fail());
 const plainFn = (f) => (v) => (isPlain(v) || v.t === 'pct' ? num(f(v.n)) : fail());
 const trig = (f) => (v, cx) => num(round(f(v.u?.length ? convert(v, [[units.rad, 1]], cx).n : v.n), 14));
-const inverse = (f) => (v, cx) => {       // asin(0.5 degrees) answers in degrees
+const inverse = (f) => (v, cx) => {
+  // asin(0.5 degrees) answers in degrees
   const u = v.u?.length === 1 && v.u[0][0].dim.R && v.u;
-  return u ? convert(num(round(f(v.n), 14), [[units.rad, 1]]), u, cx) : { ...plainFn(f)(v), radians: true };      // so that asin(0.5) in degrees is 30, and alone still a plain number
+  return u ? convert(num(round(f(v.n), 14), [[units.rad, 1]]), u, cx) : { ...plainFn(f)(v), radians: true }; // so that asin(0.5) in degrees is 30, and alone still a plain number
 };
-const inDegrees = (f) => (v) => (isPlain(v) ? num(round(f(v.n * Math.PI / 180), 14)) : fail());
-const toDegrees = (f) => (v) => (isPlain(v) ? num(round(f(v.n) * 180 / Math.PI, 12), [[units['°'], 1]]) : fail());
+const inDegrees = (f) => (v) => (isPlain(v) ? num(round(f((v.n * Math.PI) / 180), 14)) : fail());
+const toDegrees = (f) => (v) => (isPlain(v) ? num(round((f(v.n) * 180) / Math.PI, 12), [[units['°'], 1]]) : fail());
 const listFn = (f) => (v, cx) => {
   const xs = v.t === 'list' ? v.items : [v];
   if (!xs.every((x) => x.t === xs[0].t && 'n' in x)) fail();
@@ -18,33 +19,92 @@ const listFn = (f) => (v, cx) => {
   return { ...xs[0], u: u || xs[0].u, parts: undefined, n: f(xs.map((x) => (u ? convert(x, u, cx).n : x.n))) };
 };
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
-const median = (xs) => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-export const fact = (n) => { if (n < 0 || n > 170 || !Number.isInteger(n)) fail(); let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; };
-export const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; };
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b),
+    m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+export const fact = (n) => {
+  if (n < 0 || n > 170 || !Number.isInteger(n)) fail();
+  let r = 1;
+  for (let i = 2; i <= n; i++) r *= i;
+  return r;
+};
+export const gcd = (a, b) => {
+  a = Math.abs(a);
+  b = Math.abs(b);
+  while (b) [a, b] = [b, a % b];
+  return a;
+};
 const root = (k) => (v) => {
   if (v.t !== 'num') fail();
   if (v.n < 0 && k === 2) fail('square root of a negative number');
-  return num(k === 3 ? Math.cbrt(v.n) : v.n ** (1 / k), v.u.map(([u, p]) => (p % k ? fail() : [u, p / k])));
+  return num(
+    k === 3 ? Math.cbrt(v.n) : v.n ** (1 / k),
+    v.u.map(([u, p]) => (p % k ? fail() : [u, p / k])),
+  );
 };
 const deviation = (xs) => (xs.length > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - mean(xs)) ** 2, 0) / (xs.length - 1)) : fail());
 const whole = (f) => (xs) => (xs.every((x) => Number.isInteger(x) && x >= 0) ? xs.reduce(f) : fail());
 export const FUNCS = {
-  stdev: listFn(deviation), gcd: listFn(whole(gcd)), lcm: listFn(whole((a, b) => (a && b ? a * b / gcd(a, b) : 0))),
-  sqrt: root(2), cbrt: root(3), abs: n1(Math.abs), round: n1((n) => round(n)), floor: n1(Math.floor), ceil: n1(Math.ceil), int: (v) => num(Math.trunc(v.n), v.u || []),
-  sin: trig(Math.sin), cos: trig(Math.cos), tan: trig(Math.tan),
-  sind: inDegrees(Math.sin), cosd: inDegrees(Math.cos), tand: inDegrees(Math.tan),
-  asin: inverse(Math.asin), acos: inverse(Math.acos), atan: inverse(Math.atan), asind: toDegrees(Math.asin), acosd: toDegrees(Math.acos), atand: toDegrees(Math.atan),
-  asinh: plainFn(Math.asinh), acosh: plainFn(Math.acosh), atanh: plainFn(Math.atanh), sinh: plainFn(Math.sinh), cosh: plainFn(Math.cosh), tanh: plainFn(Math.tanh),
-  ln: plainFn(Math.log), log: plainFn(Math.log10), log10: plainFn(Math.log10), log2: plainFn(Math.log2), exp: plainFn(Math.exp), fact: plainFn(fact),
-  min: listFn((x) => Math.min(...x)), max: listFn((x) => Math.max(...x)), sum: listFn((x) => x.reduce((a, b) => a + b, 0)),
-  count: (v) => num(v.t === 'list' ? v.items.length : 1), average: listFn(mean), avg: listFn(mean), mean: listFn(mean), median: listFn(median),
-  hex: (v) => ({ ...num(v.n), as: 16 }), bin: (v) => ({ ...num(v.n), as: 2 }), oct: (v) => ({ ...num(v.n), as: 8 }),
+  stdev: listFn(deviation),
+  gcd: listFn(whole(gcd)),
+  lcm: listFn(whole((a, b) => (a && b ? (a * b) / gcd(a, b) : 0))),
+  sqrt: root(2),
+  cbrt: root(3),
+  abs: n1(Math.abs),
+  round: n1((n) => round(n)),
+  floor: n1(Math.floor),
+  ceil: n1(Math.ceil),
+  int: (v) => num(Math.trunc(v.n), v.u || []),
+  sin: trig(Math.sin),
+  cos: trig(Math.cos),
+  tan: trig(Math.tan),
+  sind: inDegrees(Math.sin),
+  cosd: inDegrees(Math.cos),
+  tand: inDegrees(Math.tan),
+  asin: inverse(Math.asin),
+  acos: inverse(Math.acos),
+  atan: inverse(Math.atan),
+  asind: toDegrees(Math.asin),
+  acosd: toDegrees(Math.acos),
+  atand: toDegrees(Math.atan),
+  asinh: plainFn(Math.asinh),
+  acosh: plainFn(Math.acosh),
+  atanh: plainFn(Math.atanh),
+  sinh: plainFn(Math.sinh),
+  cosh: plainFn(Math.cosh),
+  tanh: plainFn(Math.tanh),
+  ln: plainFn(Math.log),
+  log: plainFn(Math.log10),
+  log10: plainFn(Math.log10),
+  log2: plainFn(Math.log2),
+  exp: plainFn(Math.exp),
+  fact: plainFn(fact),
+  min: listFn((x) => Math.min(...x)),
+  max: listFn((x) => Math.max(...x)),
+  sum: listFn((x) => x.reduce((a, b) => a + b, 0)),
+  count: (v) => num(v.t === 'list' ? v.items.length : 1),
+  average: listFn(mean),
+  avg: listFn(mean),
+  mean: listFn(mean),
+  median: listFn(median),
+  hex: (v) => ({ ...num(v.n), as: 16 }),
+  bin: (v) => ({ ...num(v.n), as: 2 }),
+  oct: (v) => ({ ...num(v.n), as: 8 }),
 };
 
 // Whole numbers bit by bit, at any size.
 export const BITS = { '&': (a, b) => a & b, '|': (a, b) => a | b, xor: (a, b) => a ^ b, '<<': (a, b) => a << b, '>>': (a, b) => a >> b };
 export function bitwise(op, a, b) {
-  if (!isPlain(a) || !isPlain(b) || !Number.isSafeInteger(a.n) || !Number.isSafeInteger(b.n) || (/[<>]/.test(op) && (b.n < 0 || b.n > 1023))) fail();
+  if (
+    !isPlain(a) ||
+    !isPlain(b) ||
+    !Number.isSafeInteger(a.n) ||
+    !Number.isSafeInteger(b.n) ||
+    (/[<>]/.test(op) && (b.n < 0 || b.n > 1023))
+  )
+    fail();
   const n = Number(BITS[op](BigInt(a.n), BigInt(b.n)));
   if (!Number.isSafeInteger(n)) fail('too large');
   return num(n, [], a.as || b.as ? { as: a.as || b.as } : undefined);

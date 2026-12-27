@@ -1,7 +1,7 @@
 // Unit table. A value's units are a list of [unit, power]; an alias may stand for a compound such as mph.
-export const units = {};      // id -> { id, dim, f, names }
-const exact = new Map();      // case-sensitive symbols
-const loose = new Map();      // lower-case names
+export const units = {}; // id -> { id, dim, f, names }
+const exact = new Map(); // case-sensitive symbols
+const loose = new Map(); // lower-case names
 
 function add(id, dim, f, symbols, names = '', opts = {}) {
   const u = { id, dim, f, one: id, many: id, ...opts };
@@ -11,9 +11,19 @@ function add(id, dim, f, symbols, names = '', opts = {}) {
   for (const n of names.split(',').filter(Boolean)) loose.set(n, c);
   return u;
 }
-const alias = (names, list) => { for (const n of names.split(',')) loose.set(n, list.map(([id, p]) => [units[id], p])); };
+const alias = (names, list) => {
+  for (const n of names.split(','))
+    loose.set(
+      n,
+      list.map(([id, p]) => [units[id], p]),
+    );
+};
 
-const L = { L: 1 }, M = { M: 1 }, T = { T: 1 }, V = { L: 3 }, A = { L: 2 };
+const L = { L: 1 },
+  M = { M: 1 },
+  T = { T: 1 },
+  V = { L: 3 },
+  A = { L: 2 };
 const D = 86400;
 const time = (id, f, sym, names, one, many) => add(id, T, f, sym, names, { one, many, time: true });
 time('ns', 1e-9, 'ns', 'nanosecond,nanoseconds', 'ns', 'ns');
@@ -24,7 +34,7 @@ time('min', 60, 'min', 'min,mins,minute,minutes', 'minute', 'minutes');
 time('h', 3600, 'h', 'hr,hrs,hour,hours', 'hour', 'hours');
 time('day', D, 'd', 'day,days', 'day', 'days');
 time('workday', D * 1.4, '', 'workday,workdays,weekday,weekdays,business day,business days', 'workday', 'workdays');
-time('workhour', D * 1.4 / 8, '', 'workhour,workhours', 'work hour', 'work hours');     // 8 to a workday
+time('workhour', (D * 1.4) / 8, '', 'workhour,workhours', 'work hour', 'work hours'); // 8 to a workday
 time('night', D, '', 'night,nights', 'night', 'nights');
 time('week', 7 * D, 'wk', 'wk,wks,week,weeks', 'week', 'weeks');
 time('fortnight', 14 * D, '', 'fortnight,fortnights', 'fortnight', 'fortnights');
@@ -40,7 +50,7 @@ add('mm', L, 1e-3, 'mm', 'mm,millimeter,millimeters,millimetre,millimetres');
 add('cm', L, 1e-2, 'cm', 'cm,centimeter,centimeters,centimetre,centimetres');
 add('dm', L, 0.1, 'dm', 'decimeter,decimeters');
 add('m', L, 1, 'm', 'meter,meters,metre,metres');
-add('100km', L, 1e5, '', 'hundredkm');        // the lower half of L/100km
+add('100km', L, 1e5, '', 'hundredkm'); // the lower half of L/100km
 add('km', L, 1000, 'km', 'km,kms,kilometer,kilometers,kilometre,kilometres');
 add('in', L, 0.0254, 'in,"', 'inch,inches');
 add('ft', L, 0.3048, "ft,'", 'ft,foot,feet');
@@ -74,15 +84,45 @@ add('metric cup', V, 2.5e-4, '', 'metric cup,metric cups', { many: 'metric cups'
 add('fl oz', V, GAL / 128, 'fl oz', 'fl oz,fluid ounce,fluid ounces');
 add('tbsp', V, GAL / 256, 'tbsp', 'tbsp,tbsps,tablespoon,tablespoons');
 add('tsp', V, GAL / 768, 'tsp', 'tsp,tsps,teaspoon,teaspoons');
-for (const [id, f, one, many] of [['imp gal', 1, 'gallon', 'gallons'], ['imp qt', 4, 'quart', 'quarts'], ['imp pint', 8, 'pint', 'pints'], ['imp fl oz', 160, 'fluid ounce', 'fluid ounces']])
-  add(id, V, 0.00454609 / f, id, ['imperial', 'uk', 'british'].flatMap((w) => [`${w} ${one}`, `${w} ${many}`]).join(), id === 'imp pint' ? { many: 'imp pints' } : {});
+for (const [id, f, one, many] of [
+  ['imp gal', 1, 'gallon', 'gallons'],
+  ['imp qt', 4, 'quart', 'quarts'],
+  ['imp pint', 8, 'pint', 'pints'],
+  ['imp fl oz', 160, 'fluid ounce', 'fluid ounces'],
+])
+  add(
+    id,
+    V,
+    0.00454609 / f,
+    id,
+    ['imperial', 'uk', 'british'].flatMap((w) => [`${w} ${one}`, `${w} ${many}`]).join(),
+    id === 'imp pint' ? { many: 'imp pints' } : {},
+  );
 // What these words mean outside the US; written the same way, so a sheet reads the same.
-const measure = (list) => new Map(list.map(([id, litres]) => [units[id], add(`${id} (${litres} L)`, V, litres / 1000, '', '', { one: units[id].one, many: units[id].many })]));
+const measure = (list) =>
+  new Map(
+    list.map(([id, litres]) => [
+      units[id],
+      add(`${id} (${litres} L)`, V, litres / 1000, '', '', { one: units[id].one, many: units[id].many }),
+    ]),
+  );
 export const systems = {
-  imperial: measure([['gal', 4.54609], ['qt', 1.1365225], ['pint', 0.56826125], ['fl oz', 0.0284130625], ['tbsp', 0.0177581640625], ['tsp', 0.00591938802083333]]),
-  metric: measure([['cup', 0.25], ['fl oz', 0.03], ['tbsp', 0.015], ['tsp', 0.005]]),
+  imperial: measure([
+    ['gal', 4.54609],
+    ['qt', 1.1365225],
+    ['pint', 0.56826125],
+    ['fl oz', 0.0284130625],
+    ['tbsp', 0.0177581640625],
+    ['tsp', 0.00591938802083333],
+  ]),
+  metric: measure([
+    ['cup', 0.25],
+    ['fl oz', 0.03],
+    ['tbsp', 0.015],
+    ['tsp', 0.005],
+  ]),
 };
-add('barrel', V, 42 * GAL, 'bbl', '', { one: 'barrel', many: 'barrels' });              // of oil; the word alone is ordinary prose, so work() decides
+add('barrel', V, 42 * GAL, 'bbl', '', { one: 'barrel', many: 'barrels' }); // of oil; the word alone is ordinary prose, so work() decides
 add('bushel', V, 0.03523907016688, 'bsh', 'bushel,bushels', { many: 'bushels' });
 add('acre-foot', V, 1233.48183754752, 'af', 'acre foot,acre feet,acre-foot,acre-feet', { many: 'acre-feet' });
 
@@ -106,19 +146,49 @@ add('ct', M, 2e-4, 'ct', 'carat,carats');
 const B = { B: 1 };
 add('bit', B, 1 / 8, 'b', 'bit,bits', { many: 'bits' });
 add('B', B, 1, 'B', 'byte,bytes');
-[['k', 1e3, 'kilo'], ['M', 1e6, 'mega'], ['G', 1e9, 'giga'], ['T', 1e12, 'tera'], ['P', 1e15, 'peta']].forEach(([p, f, n]) => {
+[
+  ['k', 1e3, 'kilo'],
+  ['M', 1e6, 'mega'],
+  ['G', 1e9, 'giga'],
+  ['T', 1e12, 'tera'],
+  ['P', 1e15, 'peta'],
+].forEach(([p, f, n]) => {
   add(p + 'B', B, f, p + 'B', `${p.toLowerCase()}b,${n}byte,${n}bytes`);
   add(p + 'b', B, f / 8, p + 'b', `${n}bit,${n}bits`);
 });
-[['Ki', 10], ['Mi', 20], ['Gi', 30], ['Ti', 40]].forEach(([p, e]) => add(p + 'B', B, 2 ** e, p + 'B'));
+[
+  ['Ki', 10],
+  ['Mi', 20],
+  ['Gi', 30],
+  ['Ti', 40],
+].forEach(([p, e]) => add(p + 'B', B, 2 ** e, p + 'B'));
 
-const E = { M: 1, L: 2, T: -2 }, P = { M: 1, L: 2, T: -3 };
+const E = { M: 1, L: 2, T: -2 },
+  P = { M: 1, L: 2, T: -3 };
 // A unit in several sizes: si('N', force, 'N', 'newton', 'n,µ,m,k,M,G'). Spelled out where the letter means something else.
-const SI = { n: [1e-9, 'nano'], 'µ': [1e-6, 'micro'], m: [1e-3, 'milli'], '': [1, ''], h: [100, 'hecto'], k: [1e3, 'kilo'], M: [1e6, 'mega'], G: [1e9, 'giga'], T: [1e12, 'tera'] };
+const SI = {
+  n: [1e-9, 'nano'],
+  µ: [1e-6, 'micro'],
+  m: [1e-3, 'milli'],
+  '': [1, ''],
+  h: [100, 'hecto'],
+  k: [1e3, 'kilo'],
+  M: [1e6, 'mega'],
+  G: [1e9, 'giga'],
+  T: [1e12, 'tera'],
+};
 const si = (sym, dim, word, sizes, { many = word + 's', spelled = false, base = 1 } = {}) => {
   for (const p of sizes.split(',')) {
-    const [f, pre] = SI[p], id = spelled ? pre + word : p + sym;
-    add(id, dim, f * base, spelled ? (/[nµm]/.test(p) ? p + sym + (p === 'µ' ? ',u' + sym : '') : '') : p === 'µ' ? `${id},u${sym}` : id, `${pre}${word},${pre}${many}`, spelled ? { many: pre + many } : {});
+    const [f, pre] = SI[p],
+      id = spelled ? pre + word : p + sym;
+    add(
+      id,
+      dim,
+      f * base,
+      spelled ? (/[nµm]/.test(p) ? p + sym + (p === 'µ' ? ',u' + sym : '') : '') : p === 'µ' ? `${id},u${sym}` : id,
+      `${pre}${word},${pre}${many}`,
+      spelled ? { many: pre + many } : {},
+    );
   }
 };
 add('J', E, 1, 'J', 'joule,joules');
@@ -152,7 +222,10 @@ add('N⋅m', E, 1, 'Nm', 'newton meter,newton meters,newton metre,newton metres'
 add('lbf⋅ft', E, 1.3558179483314, '', 'lbfft');
 add('lbf⋅in', E, 0.1129848290276, '', 'lbfin');
 add('ozf⋅in', E, 0.0070615518142, '', 'ozfin');
-const I = { I: 1 }, volt = { ...P, I: -1 }, ohm = { ...P, I: -2 }, charge = { I: 1, T: 1 };
+const I = { I: 1 },
+  volt = { ...P, I: -1 },
+  ohm = { ...P, I: -2 },
+  charge = { I: 1, T: 1 };
 add('V', volt, 1, 'V', 'volt,volts');
 add('mV', volt, 1e-3, 'mV', 'millivolt,millivolts');
 add('µV', volt, 1e-6, 'µV,uV', 'microvolt,microvolts');
@@ -173,7 +246,8 @@ add('mAh', charge, 3.6, 'mAh', 'mah,milliamp hour,milliamp hours,milliampere hou
 add('µAh', charge, 0.0036, 'µAh,uAh', 'microamp hour,microamp hours,microampere hour,microampere hours');
 add('kAh', charge, 3.6e6, 'kAh', 'kiloamp hour,kiloamp hours,kiloampere hour,kiloampere hours');
 add('MAh', charge, 3.6e9, 'MAh', 'megaamp hour,megaamp hours,megaampere hour,megaampere hours');
-const spelled = { spelled: true }, SIZES = 'µ,m,,k,M';
+const spelled = { spelled: true },
+  SIZES = 'µ,m,,k,M';
 si('C', charge, 'coulomb', 'n,µ,m,', spelled);
 si('F', { I: 2, T: 4, M: -1, L: -2 }, 'farad', 'n,' + SIZES, spelled);
 si('H', { M: 1, L: 2, T: -2, I: -2 }, 'henry', 'n,' + SIZES, spelled);
@@ -182,8 +256,14 @@ si('S', { I: 2, T: 3, M: -1, L: -2 }, 'siemens', SIZES, { ...spelled, many: 'sie
 si('Wb', { M: 1, L: 2, T: -2, I: -1 }, 'weber', SIZES);
 si('T', { M: 1, T: -2, I: -1 }, 'tesla', SIZES, spelled);
 si('mol', { N: 1 }, 'mole', 'n,µ,m,');
-alias('molar', [['mol', 1], ['L', -1]]);
-exact.set('mM', [[units.mmol, 1], [units.L, -1]]);
+alias('molar', [
+  ['mol', 1],
+  ['L', -1],
+]);
+exact.set('mM', [
+  [units.mmol, 1],
+  [units.L, -1],
+]);
 const PR = { M: 1, L: -1, T: -2 };
 si('Pa', PR, 'pascal', ',h,k,M,G');
 alias('kpa', [['kPa', 1]]);
@@ -202,37 +282,85 @@ add('′', { R: 1 }, Math.PI / 10800, '′', 'arcmin,arcmins,arcminute,arcminute
 add('″', { R: 1 }, Math.PI / 648000, '″', 'arcsec,arcsecs,arcsecond,arcseconds');
 add('pc', L, 30856775814913673, '', 'parsec,parsecs');
 add('penny', { C: 1 }, 1, '', '', { one: 'penny', many: 'pence' });
-add('cent', { C: 1 }, 1, '', '', { one: 'cent', many: 'cents' });       // only for writing "500 cents": typed cents are read as money
+add('cent', { C: 1 }, 1, '', '', { one: 'cent', many: 'cents' }); // only for writing "500 cents": typed cents are read as money
 add('rev', { R: 1 }, 2 * Math.PI, 'rev', 'rev,revs,revolution,revolutions,rotation,rotations');
 add('turn', { R: 1 }, 2 * Math.PI, '', 'turn,turns,revolution,revolutions', { many: 'turns' });
 add('rad', { R: 1 }, 1, 'rad', 'radian,radians');
 
 add('K', { K: 1 }, 1, '', 'kelvin', { off: 0 });
 add('°C', { K: 1 }, 1, 'C,°C,℃,degC', 'celsius,degrees celsius,degrees c', { off: 273.15 });
-add('°F', { K: 1 }, 5 / 9, 'F,°F,℉,degF', 'fahrenheit,degrees fahrenheit,degrees f', { off: 459.67 * 5 / 9 });
+add('°F', { K: 1 }, 5 / 9, 'F,°F,℉,degF', 'fahrenheit,degrees fahrenheit,degrees f', { off: (459.67 * 5) / 9 });
 
-alias('mph', [['mi', 1], ['h', -1]]);
+alias('mph', [
+  ['mi', 1],
+  ['h', -1],
+]);
 add('bpm', { T: -1 }, 1 / 60, 'bpm', 'beats per minute');
-alias('kph,kmh', [['km', 1], ['h', -1]]);
-alias('mpg', [['mi', 1], ['gal', -1]]);
-alias('rpm', [['rev', 1], ['min', -1]]);
+alias('kph,kmh', [
+  ['km', 1],
+  ['h', -1],
+]);
+alias('mpg', [
+  ['mi', 1],
+  ['gal', -1],
+]);
+alias('rpm', [
+  ['rev', 1],
+  ['min', -1],
+]);
 add('px', { PX: 1 }, 1, 'px', 'px,pixel,pixels');
 add('em', { PX: 1 }, 16, 'em', 'em,ems');
 add('rem', { PX: 1 }, 16, 'rem', 'rem');
-add('type point', { PX: 1 }, 4 / 3, '', 'type point', { one: 'pt', many: 'pt' });        // "pt" is a pint, so work() decides
-alias('ppi,dpi', [['px', 1], ['in', -1]]);
+add('type point', { PX: 1 }, 4 / 3, '', 'type point', { one: 'pt', many: 'pt' }); // "pt" is a pint, so work() decides
+alias('ppi,dpi', [
+  ['px', 1],
+  ['in', -1],
+]);
 add('frame', { F: 1 }, 1, '', 'frame,frames', { many: 'frames' });
-alias('fps', [['frame', 1], ['s', -1]]);
-alias('rps', [['rev', 1], ['s', -1]]);
-alias('knot,knots,kn', [['NM', 1], ['h', -1]]);
-for (const [n, u] of [['kbit', 'kb'], ['Mbit', 'Mb'], ['Gbit', 'Gb'], ['Tbit', 'Tb']]) alias(`${n.toLowerCase()},${n.toLowerCase()}s`, [[u, 1]]);
-exact.set('kb', [[units.kB, 1]]);                       // typed small, kb is kilobytes, as mb and gb are
-alias('bps', [['bit', 1], ['s', -1]]);
-alias('kbps', [['kb', 1], ['s', -1]]);
-alias('mbps', [['Mb', 1], ['s', -1]]);
-alias('gbps', [['Gb', 1], ['s', -1]]);
-exact.set('Mbps', [[units.Mb, 1], [units.s, -1]]);
-exact.set('Gbps', [[units.Gb, 1], [units.s, -1]]);
+alias('fps', [
+  ['frame', 1],
+  ['s', -1],
+]);
+alias('rps', [
+  ['rev', 1],
+  ['s', -1],
+]);
+alias('knot,knots,kn', [
+  ['NM', 1],
+  ['h', -1],
+]);
+for (const [n, u] of [
+  ['kbit', 'kb'],
+  ['Mbit', 'Mb'],
+  ['Gbit', 'Gb'],
+  ['Tbit', 'Tb'],
+])
+  alias(`${n.toLowerCase()},${n.toLowerCase()}s`, [[u, 1]]);
+exact.set('kb', [[units.kB, 1]]); // typed small, kb is kilobytes, as mb and gb are
+alias('bps', [
+  ['bit', 1],
+  ['s', -1],
+]);
+alias('kbps', [
+  ['kb', 1],
+  ['s', -1],
+]);
+alias('mbps', [
+  ['Mb', 1],
+  ['s', -1],
+]);
+alias('gbps', [
+  ['Gb', 1],
+  ['s', -1],
+]);
+exact.set('Mbps', [
+  [units.Mb, 1],
+  [units.s, -1],
+]);
+exact.set('Gbps', [
+  [units.Gb, 1],
+  [units.s, -1],
+]);
 for (const id of ['nm', 'µm', 'mm', 'cm', 'm', 'km', 'in', 'ft', 'yd', 'mi']) {
   const u = units[id];
   exact.set(id + '2', [[u, 2]]);
@@ -248,51 +376,152 @@ for (const [k, c] of [...loose]) {
 }
 
 // Currencies: the factor to US dollars comes from live rates, never from here.
-export const symbols = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', INR: '₹', KRW: '₩', ILS: '₪', AUD: 'A$', CAD: 'C$', NZD: 'NZ$', HKD: 'HK$', SGD: 'S$', BRL: 'R$', TWD: 'NT$' };
-export const CODES = 'USD EUR GBP JPY INR KRW ILS AUD CAD NZD HKD SGD BRL CHF CNY CZK DKK HUF IDR ISK MXN MYR NOK PHP PLN RON SEK THB TRY ZAR RUB'.split(' ');
+export const symbols = {
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  JPY: '¥',
+  INR: '₹',
+  KRW: '₩',
+  ILS: '₪',
+  AUD: 'A$',
+  CAD: 'C$',
+  NZD: 'NZ$',
+  HKD: 'HK$',
+  SGD: 'S$',
+  BRL: 'R$',
+  TWD: 'NT$',
+};
+export const CODES =
+  'USD EUR GBP JPY INR KRW ILS AUD CAD NZD HKD SGD BRL CHF CNY CZK DKK HUF IDR ISK MXN MYR NOK PHP PLN RON SEK THB TRY ZAR RUB'.split(' ');
 for (const c of CODES) add(c, { $: 1 }, null, c, /^(ALL|TRY|RON|PHP)$/.test(c) ? '' : c.toLowerCase(), { cur: c });
 // The rest are known by code, by full name and, where only one currency has it, by the last word of the name: baht, dong, naira.
 export const CRYPTO = 'BTC ETH ADA AVAX BCH DOT ETC LTC POL SOL USDT USDC XLM XRP XAU XAG XPT XPD'.split(' ');
-const OTHER = 'AED AFN ALL AMD ANG AOA ARS AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BSD BTN BWP BYN BZD CDF CLP COP CRC CUP CVE DJF DOP DZD EGP ERN ETB FJD FKP GEL GGP GHS GIP GMD GNF GTQ GYD HNL HTG IMP IQD IRR JEP JMD JOD KES KGS KHR KMF KPW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MZN NAD NGN NIO NPR OMR PAB PEN PGK PKR PYG QAR RSD RWF SAR SBD SCR SDG SHP SLE SOS SRD SSP STN SVC SYP SZL TJS TMT TND TOP TTD TWD TZS UAH UGX UYU UZS VES VND VUV WST XAF XCD XCG XDR XOF XPF YER ZMW ZWG'.split(' ');
-for (const c of [...OTHER, ...CRYPTO]) add(c, { $: 1 }, null, c, /^(ALL|CUP|TOP|PEN|MAD|BAM|BOB|COP|MOP|GEL|SOS|LAK|MUR|DOT|SOL|POL|ADA)$/.test(c) ? '' : c.toLowerCase(), { cur: c });
-const money = (c, n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: c, currencyDisplay: 'name', maximumFractionDigits: 0 }).formatToParts(n).find((p) => p.type === 'currency').value.toLowerCase();
+const OTHER =
+  'AED AFN ALL AMD ANG AOA ARS AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BSD BTN BWP BYN BZD CDF CLP COP CRC CUP CVE DJF DOP DZD EGP ERN ETB FJD FKP GEL GGP GHS GIP GMD GNF GTQ GYD HNL HTG IMP IQD IRR JEP JMD JOD KES KGS KHR KMF KPW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MZN NAD NGN NIO NPR OMR PAB PEN PGK PKR PYG QAR RSD RWF SAR SBD SCR SDG SHP SLE SOS SRD SSP STN SVC SYP SZL TJS TMT TND TOP TTD TWD TZS UAH UGX UYU UZS VES VND VUV WST XAF XCD XCG XDR XOF XPF YER ZMW ZWG'.split(
+    ' ',
+  );
+for (const c of [...OTHER, ...CRYPTO])
+  add(c, { $: 1 }, null, c, /^(ALL|CUP|TOP|PEN|MAD|BAM|BOB|COP|MOP|GEL|SOS|LAK|MUR|DOT|SOL|POL|ADA)$/.test(c) ? '' : c.toLowerCase(), {
+    cur: c,
+  });
+const money = (c, n) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: c, currencyDisplay: 'name', maximumFractionDigits: 0 })
+    .formatToParts(n)
+    .find((p) => p.type === 'currency')
+    .value.toLowerCase();
 const lastWords = new Map();
-for (const c of [...CODES, ...OTHER]) for (const name of new Set([money(c, 1), money(c, 2)])) {
-  if (!loose.has(name)) alias(name, [[c, 1]]);
-  const w = name.split(' ').at(-1);
-  lastWords.set(w, lastWords.has(w) && lastWords.get(w) !== c ? null : c);
-}
-for (const [w, c] of lastWords) if (c && !loose.has(w) && /^\p{L}{4,}$/u.test(w) && !/^(real|units?|rights|gold)$/.test(w)) alias(w, [[c, 1]]);
+for (const c of [...CODES, ...OTHER])
+  for (const name of new Set([money(c, 1), money(c, 2)])) {
+    if (!loose.has(name)) alias(name, [[c, 1]]);
+    const w = name.split(' ').at(-1);
+    lastWords.set(w, lastWords.has(w) && lastWords.get(w) !== c ? null : c);
+  }
+for (const [w, c] of lastWords)
+  if (c && !loose.has(w) && /^\p{L}{4,}$/u.test(w) && !/^(real|units?|rights|gold)$/.test(w)) alias(w, [[c, 1]]);
 alias('dirham,dirhams', [['AED', 1]]);
 alias('riyal,riyals', [['SAR', 1]]);
 alias('ruble,rubles,rouble,roubles', [['RUB', 1]]);
 alias('krona,kronor', [['SEK', 1]]);
 alias('bitcoin,bitcoins', [['BTC', 1]]);
 alias('ether,ethereum', [['ETH', 1]]);
-for (const [n, c] of Object.entries({ dollar: 'USD', buck: 'USD', euro: 'EUR', yen: 'JPY', rupee: 'INR', peso: 'MXN', franc: 'CHF', yuan: 'CNY' })) alias(`${n},${n}s`, [[c, 1]]);
+for (const [n, c] of Object.entries({
+  dollar: 'USD',
+  buck: 'USD',
+  euro: 'EUR',
+  yen: 'JPY',
+  rupee: 'INR',
+  peso: 'MXN',
+  franc: 'CHF',
+  yuan: 'CNY',
+}))
+  alias(`${n},${n}s`, [[c, 1]]);
 alias('quid,british pounds,pounds sterling', [['GBP', 1]]);
-const bySymbol = Object.entries(symbols).map(([c, s]) => [s, units[c]]).concat([['US$', 'USD'], ['JP¥', 'JPY'], ['CN¥', 'CNY'], ['CA$', 'CAD'], ['AU$', 'AUD'], ['₽', 'RUB'], ['₫', 'VND'], ['฿', 'THB'], ['₴', 'UAH'], ['₦', 'NGN'], ['₺', 'TRY'], ['₱', 'PHP'], ['₿', 'BTC']].map(([k, c]) => [k, units[c]])).sort((a, b) => b[0].length - a[0].length);
-export const currencyAt = (s) => { const hit = bySymbol.find(([k]) => s.startsWith(k)); return hit && { unit: hit[1], len: hit[0].length }; };
+const bySymbol = Object.entries(symbols)
+  .map(([c, s]) => [s, units[c]])
+  .concat(
+    [
+      ['US$', 'USD'],
+      ['JP¥', 'JPY'],
+      ['CN¥', 'CNY'],
+      ['CA$', 'CAD'],
+      ['AU$', 'AUD'],
+      ['₽', 'RUB'],
+      ['₫', 'VND'],
+      ['฿', 'THB'],
+      ['₴', 'UAH'],
+      ['₦', 'NGN'],
+      ['₺', 'TRY'],
+      ['₱', 'PHP'],
+      ['₿', 'BTC'],
+    ].map(([k, c]) => [k, units[c]]),
+  )
+  .sort((a, b) => b[0].length - a[0].length);
+export const currencyAt = (s) => {
+  const hit = bySymbol.find(([k]) => s.startsWith(k));
+  return hit && { unit: hit[1], len: hit[0].length };
+};
 
 // A value's unit in words, such as "nautical miles per hour"; null when it is written out or familiar already.
-const FAMILIAR = new Set('kg g mg km m cm mm mi ft in yd lb oz L mL h min s %'.split(' ')), POWER = { 2: 'square ', 3: 'cubic ' };
-const OWN = Object.fromEntries(Object.entries({
-  BTC: 'bitcoin', ETH: 'ether', XAU: 'troy ounce of gold|troy ounces of gold', XAG: 'troy ounce of silver|troy ounces of silver', XPT: 'troy ounce of platinum|troy ounces of platinum', XPD: 'troy ounce of palladium|troy ounces of palladium',
-  '100km': '100 kilometers', KiB: 'kibibyte|kibibytes', MiB: 'mebibyte|mebibytes', GiB: 'gibibyte|gibibytes', TiB: 'tebibyte|tebibytes', psi: 'pound per square inch|pounds per square inch', ksi: 'thousand pounds per square inch', Mpsi: 'million pounds per square inch',
-  lbf: 'pound of force|pounds of force', 'lbf⋅ft': 'pound-foot|pound-feet', 'lbf⋅in': 'pound-inch|pound-inches', 'ozf⋅in': 'ounce-inch|ounce-inches', BTU: 'British thermal unit|British thermal units', st: 'stone', ton: 'short ton|short tons', 'long ton': 'long ton|long tons', K: 'kelvin', '°C': 'degree Celsius|degrees Celsius', '°F': 'degree Fahrenheit|degrees Fahrenheit',
-}).map(([k, v]) => [k, v.includes('|') ? v.split('|') : [v, v]]));
+const FAMILIAR = new Set('kg g mg km m cm mm mi ft in yd lb oz L mL h min s %'.split(' ')),
+  POWER = { 2: 'square ', 3: 'cubic ' };
+const OWN = Object.fromEntries(
+  Object.entries({
+    BTC: 'bitcoin',
+    ETH: 'ether',
+    XAU: 'troy ounce of gold|troy ounces of gold',
+    XAG: 'troy ounce of silver|troy ounces of silver',
+    XPT: 'troy ounce of platinum|troy ounces of platinum',
+    XPD: 'troy ounce of palladium|troy ounces of palladium',
+    '100km': '100 kilometers',
+    KiB: 'kibibyte|kibibytes',
+    MiB: 'mebibyte|mebibytes',
+    GiB: 'gibibyte|gibibytes',
+    TiB: 'tebibyte|tebibytes',
+    psi: 'pound per square inch|pounds per square inch',
+    ksi: 'thousand pounds per square inch',
+    Mpsi: 'million pounds per square inch',
+    lbf: 'pound of force|pounds of force',
+    'lbf⋅ft': 'pound-foot|pound-feet',
+    'lbf⋅in': 'pound-inch|pound-inches',
+    'ozf⋅in': 'ounce-inch|ounce-inches',
+    BTU: 'British thermal unit|British thermal units',
+    st: 'stone',
+    ton: 'short ton|short tons',
+    'long ton': 'long ton|long tons',
+    K: 'kelvin',
+    '°C': 'degree Celsius|degrees Celsius',
+    '°F': 'degree Fahrenheit|degrees Fahrenheit',
+  }).map(([k, v]) => [k, v.includes('|') ? v.split('|') : [v, v]]),
+);
 let called;
 export function fullName(us, home) {
-  if (!called) { called = new Map(); for (const [k, c] of loose) if (c.length === 1 && c[0][1] === 1) called.set(c[0][0], [...(called.get(c[0][0]) || []), k]); }
-  if (us.every(([u, p]) => (u.time && u.one !== u.many) || (p === 1 && us.length === 1 && (FAMILIAR.has(u.id) || u.cur === home)))) return null;
+  if (!called) {
+    called = new Map();
+    for (const [k, c] of loose) if (c.length === 1 && c[0][1] === 1) called.set(c[0][0], [...(called.get(c[0][0]) || []), k]);
+  }
+  if (us.every(([u, p]) => (u.time && u.one !== u.many) || (p === 1 && us.length === 1 && (FAMILIAR.has(u.id) || u.cur === home))))
+    return null;
   const name = (u, many) => {
-    if (u.id.includes(' (')) return name(units[u.id.split(' (')[0]], many);           // another country's gallon, cup or spoon
+    if (u.id.includes(' (')) return name(units[u.id.split(' (')[0]], many); // another country's gallon, cup or spoon
     if (OWN[u.id]) return OWN[u.id][+many];
-    if (u.cur) return (CRYPTO.includes(u.cur) ? u.cur : new Intl.NumberFormat('en-US', { style: 'currency', currency: u.cur, currencyDisplay: 'name' }).formatToParts(many ? 2 : 1).find((p) => p.type === 'currency').value);
-    const all = called.get(u) || [], ones = all.filter((x) => all.includes(`${x}s`) || all.includes(`${x}es`)), one = ones.reduce((a, b) => (b.length > a.length ? b : a), '') || all.filter((x) => x.length > 3).at(0) || u.one;
+    if (u.cur)
+      return CRYPTO.includes(u.cur)
+        ? u.cur
+        : new Intl.NumberFormat('en-US', { style: 'currency', currency: u.cur, currencyDisplay: 'name' })
+            .formatToParts(many ? 2 : 1)
+            .find((p) => p.type === 'currency').value;
+    const all = called.get(u) || [],
+      ones = all.filter((x) => all.includes(`${x}s`) || all.includes(`${x}es`)),
+      one = ones.reduce((a, b) => (b.length > a.length ? b : a), '') || all.filter((x) => x.length > 3).at(0) || u.one;
     return !many ? one : all.includes(`${one}s`) ? `${one}s` : all.includes(`${one}es`) ? `${one}es` : one;
   };
-  const say = ([u, p], many) => (u.time && POWER[Math.abs(p)] ? `${name(u, many)} ${Math.abs(p) === 2 ? 'squared' : 'cubed'}` : (POWER[Math.abs(p)] || '') + name(u, many)), top = us.filter(([, p]) => p > 0), low = us.filter(([, p]) => p < 0);
+  const say = ([u, p], many) =>
+      u.time && POWER[Math.abs(p)]
+        ? `${name(u, many)} ${Math.abs(p) === 2 ? 'squared' : 'cubed'}`
+        : (POWER[Math.abs(p)] || '') + name(u, many),
+    top = us.filter(([, p]) => p > 0),
+    low = us.filter(([, p]) => p < 0);
   const said = [top.map((x, i) => say(x, i === top.length - 1)).join(' '), ...low.map((x) => `per ${say(x, false)}`)].join(' ').trim();
   return us.length === 1 && [us[0][0].many, us[0][0].id].includes(said) ? null : said;
 }
@@ -300,14 +529,74 @@ export function fullName(us, home) {
 export const findUnit = (w) => exact.get(w) || loose.get(w.toLowerCase());
 
 // Every unit by kind, for the reference list: [{ kind, units: [[name, symbol], …] }]
-const KINDS = [['Length', L], ['Area', A], ['Volume', V], ['Weight', M], ['Time', T], ['Temperature', { K: 1 }], ['Speed', null], ['Data', B], ['Energy', E], ['Power', P], ['Force', units.N.dim], ['Pressure', PR], ['Frequency', { T: -1 }], ['Angle', { R: 1 }], ['Voltage', volt], ['Current', I], ['Resistance', ohm], ['Battery and charge', charge], ['Capacitance', units.farad.dim], ['Inductance', units.henry.dim], ['Conductance', units.siemens.dim]];
+const KINDS = [
+  ['Length', L],
+  ['Area', A],
+  ['Volume', V],
+  ['Weight', M],
+  ['Time', T],
+  ['Temperature', { K: 1 }],
+  ['Speed', null],
+  ['Data', B],
+  ['Energy', E],
+  ['Power', P],
+  ['Force', units.N.dim],
+  ['Pressure', PR],
+  ['Frequency', { T: -1 }],
+  ['Angle', { R: 1 }],
+  ['Voltage', volt],
+  ['Current', I],
+  ['Resistance', ohm],
+  ['Battery and charge', charge],
+  ['Capacitance', units.farad.dim],
+  ['Inductance', units.henry.dim],
+  ['Conductance', units.siemens.dim],
+];
 export function unitList() {
-  const names = new Map(), kindOf = (d) => JSON.stringify(Object.entries(d).filter(([, p]) => p).sort());
-  for (const [k, c] of loose) if (c.length === 1 && c[0][1] === 1 ) names.set(c[0][0], [...(names.get(c[0][0]) || []), k]);
-  const all = Object.values(units).filter((u) => !u.cur && !/\(|100km/.test(u.id)), left = new Set(all);
-  const row = (u) => { left.delete(u); const n = names.get(u) || [], one = n.filter((x) => n.includes(`${x}s`) || n.includes(`${x}es`)), name = one.reduce((a, b) => (b.length > a.length ? b : a), '') || n.find((x) => x.length > 3 && /[aeiou]/.test(x)) || u.id; return [name, u.id === name || u.time && u.one === name ? '' : u.id]; };
-  const out = KINDS.map(([kind, d]) => ({ kind, units: d ? all.filter((u) => kindOf(u.dim) === kindOf(d)).map(row) : [['miles per hour', 'mph'], ['kilometers per hour', 'km/h'], ['meters per second', 'm/s'], ['knots', 'knots']] }));
+  const names = new Map(),
+    kindOf = (d) =>
+      JSON.stringify(
+        Object.entries(d)
+          .filter(([, p]) => p)
+          .sort(),
+      );
+  for (const [k, c] of loose) if (c.length === 1 && c[0][1] === 1) names.set(c[0][0], [...(names.get(c[0][0]) || []), k]);
+  const all = Object.values(units).filter((u) => !u.cur && !/\(|100km/.test(u.id)),
+    left = new Set(all);
+  const row = (u) => {
+    left.delete(u);
+    const n = names.get(u) || [],
+      one = n.filter((x) => n.includes(`${x}s`) || n.includes(`${x}es`)),
+      name = one.reduce((a, b) => (b.length > a.length ? b : a), '') || n.find((x) => x.length > 3 && /[aeiou]/.test(x)) || u.id;
+    return [name, u.id === name || (u.time && u.one === name) ? '' : u.id];
+  };
+  const out = KINDS.map(([kind, d]) => ({
+    kind,
+    units: d
+      ? all.filter((u) => kindOf(u.dim) === kindOf(d)).map(row)
+      : [
+          ['miles per hour', 'mph'],
+          ['kilometers per hour', 'km/h'],
+          ['meters per second', 'm/s'],
+          ['knots', 'knots'],
+        ],
+  }));
   out.push({ kind: 'Other units', units: [...left].map(row) });
-  out.push({ kind: 'Currencies', units: [...CODES, ...OTHER, ...CRYPTO].map((c) => [CRYPTO.includes(c) ? { BTC: 'bitcoin', ETH: 'ether', XAU: 'gold (troy ounce)', XAG: 'silver (troy ounce)', XPT: 'platinum (troy ounce)', XPD: 'palladium (troy ounce)' }[c] || c : money(c, 2), c]) });
+  out.push({
+    kind: 'Currencies',
+    units: [...CODES, ...OTHER, ...CRYPTO].map((c) => [
+      CRYPTO.includes(c)
+        ? {
+            BTC: 'bitcoin',
+            ETH: 'ether',
+            XAU: 'gold (troy ounce)',
+            XAG: 'silver (troy ounce)',
+            XPT: 'platinum (troy ounce)',
+            XPD: 'palladium (troy ounce)',
+          }[c] || c
+        : money(c, 2),
+      c,
+    ]),
+  });
   return out;
 }

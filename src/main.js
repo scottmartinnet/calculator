@@ -21,35 +21,79 @@ context.settings = settings;
 context.rates = store.getRates()?.rates;
 loadGlobals();
 
-$('more').onclick = () => openMenu($('more'), [
-  touch ? { label: 'Redo', run: () => redo(app.view) } : { label: settings.keypad ? 'Hide keypad' : 'Show keypad', run: () => showKeypad(!settings.keypad) },
-  { label: 'Find in sheet', run: () => { openSearchPanel(app.view); } },
-  { label: 'Copy with answers', run: () => copyLines() },
-  !app.view.state.readOnly && /\p{L}/u.test(app.view.state.sliceDoc(app.view.state.selection.main.from, app.view.state.selection.main.to)) && { label: 'Capitals', items: [['upper', 'ALL CAPITALS'], ['lower', 'no capitals'], ['title', 'First Letters']].map(([k, label]) => ({ label, run: () => recase(app.view, k) })) },
-  chosen(app.view.state).length > 0 && { label: `Copy ${chosen(app.view.state).length} selected ${chosen(app.view.state).length === 1 ? 'line' : 'lines'}`, items: copyItems(chosen(app.view.state)) },
-  ...sendItems(() => [app.view.state], true),
-  '-', { label: 'Settings', run: showSettings }, { label: 'How it works', run: showHelp }, { label: 'Reference', run: showReference },
-]);
+$('more').onclick = () =>
+  openMenu($('more'), [
+    touch
+      ? { label: 'Redo', run: () => redo(app.view) }
+      : { label: settings.keypad ? 'Hide keypad' : 'Show keypad', run: () => showKeypad(!settings.keypad) },
+    {
+      label: 'Find in sheet',
+      run: () => {
+        openSearchPanel(app.view);
+      },
+    },
+    { label: 'Copy with answers', run: () => copyLines() },
+    !app.view.state.readOnly &&
+      /\p{L}/u.test(app.view.state.sliceDoc(app.view.state.selection.main.from, app.view.state.selection.main.to)) && {
+        label: 'Capitals',
+        items: [
+          ['upper', 'ALL CAPITALS'],
+          ['lower', 'no capitals'],
+          ['title', 'First Letters'],
+        ].map(([k, label]) => ({ label, run: () => recase(app.view, k) })),
+      },
+    chosen(app.view.state).length > 0 && {
+      label: `Copy ${chosen(app.view.state).length} selected ${chosen(app.view.state).length === 1 ? 'line' : 'lines'}`,
+      items: copyItems(chosen(app.view.state)),
+    },
+    ...sendItems(() => [app.view.state], true),
+    '-',
+    { label: 'Settings', run: showSettings },
+    { label: 'How it works', run: showHelp },
+    { label: 'Reference', run: showReference },
+  ]);
 // Keys for the whole window. Browsers keep ⌘N and Ctrl+N to themselves unless this is installed as an app.
 const mac = MOD === '⌘';
-addEventListener('keydown', (e) => {
-  const mod = mac ? e.metaKey : e.ctrlKey, k = e.key.toLowerCase();
-  if (!mod || document.querySelector('dialog[open]')) return;
-  const run = (k === 'enter' && e.shiftKey) || (k === 'n' && !e.shiftKey && !e.altKey) ? () => create()
-    : k === 'f' && e.shiftKey ? searchSheets
-    : e.altKey && (k === 'arrowup' || k === 'arrowdown') ? () => { const s = neighbours()[k === 'arrowup' ? 0 : 1]; if (s) open(s.id); }
-    : k === 'backspace' && (mac ? e.ctrlKey : e.shiftKey) && app.current !== DEFINITIONS && !store.getSheet(app.current)?.trashed ? () => trash(app.current) : null;
-  if (!run) return;
-  e.preventDefault();
-  e.stopPropagation();
-  run();
-}, true);
-for (const [id, name] of [['toggle', 'menu'], ['new2', 'plus'], ['more', 'more']]) $(id).append(icon(name));
+addEventListener(
+  'keydown',
+  (e) => {
+    const mod = mac ? e.metaKey : e.ctrlKey,
+      k = e.key.toLowerCase();
+    if (!mod || document.querySelector('dialog[open]')) return;
+    const run =
+      (k === 'enter' && e.shiftKey) || (k === 'n' && !e.shiftKey && !e.altKey)
+        ? () => create()
+        : k === 'f' && e.shiftKey
+          ? searchSheets
+          : e.altKey && (k === 'arrowup' || k === 'arrowdown')
+            ? () => {
+                const s = neighbours()[k === 'arrowup' ? 0 : 1];
+                if (s) open(s.id);
+              }
+            : k === 'backspace' && (mac ? e.ctrlKey : e.shiftKey) && app.current !== DEFINITIONS && !store.getSheet(app.current)?.trashed
+              ? () => trash(app.current)
+              : null;
+    if (!run) return;
+    e.preventDefault();
+    e.stopPropagation();
+    run();
+  },
+  true,
+);
+for (const [id, name] of [
+  ['toggle', 'menu'],
+  ['new2', 'plus'],
+  ['more', 'more'],
+])
+  $(id).append(icon(name));
 
 // On a computer the keypad is there when asked for, and the choice is remembered.
 function showKeypad(on) {
   store.setSetting('keypad', on);
-  if (on && !app.pad) { app.pad = createKeypad(app.view, { desk: true, onHide: () => showKeypad(false) }); $('pad').append(app.pad.root); }
+  if (on && !app.pad) {
+    app.pad = createKeypad(app.view, { desk: true, onHide: () => showKeypad(false) });
+    $('pad').append(app.pad.root);
+  }
   document.documentElement.classList.toggle('desk-pad', on);
   app.pad?.refresh();
   app.view.focus();
@@ -59,48 +103,103 @@ function showKeypad(on) {
 // Swiping sideways below the last line changes between the letters and the number pad.
 function swipeKeyboards() {
   let from = null;
-  const area = app.view.scrollDOM, edge = 24;               // the screen's edges belong to the phone's own back gesture
-  area.addEventListener('touchstart', (e) => {
-    const t = e.touches[0], end = app.view.documentTop + app.view.lineBlockAt(app.view.state.doc.length).bottom;
-    from = e.touches.length === 1 && app.view.hasFocus && t.clientY > end && t.clientX > edge && t.clientX < innerWidth - edge ? { clientX: t.clientX, clientY: t.clientY } : null;
-  }, { passive: true });
-  area.addEventListener('touchcancel', () => { from = null; });
+  const area = app.view.scrollDOM,
+    edge = 24; // the screen's edges belong to the phone's own back gesture
+  area.addEventListener(
+    'touchstart',
+    (e) => {
+      const t = e.touches[0],
+        end = app.view.documentTop + app.view.lineBlockAt(app.view.state.doc.length).bottom;
+      from =
+        e.touches.length === 1 && app.view.hasFocus && t.clientY > end && t.clientX > edge && t.clientX < innerWidth - edge
+          ? { clientX: t.clientX, clientY: t.clientY }
+          : null;
+    },
+    { passive: true },
+  );
+  area.addEventListener('touchcancel', () => {
+    from = null;
+  });
   area.addEventListener('touchend', (e) => {
-    const t = e.changedTouches[0], dx = from && Math.abs(t.clientX - from.clientX), dy = from && Math.abs(t.clientY - from.clientY);
-    if (from && dx > 50 && dx > 2 * dy) { e.preventDefault(); navigator.vibrate?.(20); app.pad.setNative(!app.pad.isNative()); }
+    const t = e.changedTouches[0],
+      dx = from && Math.abs(t.clientX - from.clientX),
+      dy = from && Math.abs(t.clientY - from.clientY);
+    if (from && dx > 50 && dx > 2 * dy) {
+      e.preventDefault();
+      navigator.vibrate?.(20);
+      app.pad.setNative(!app.pad.isNative());
+    }
     from = null;
   });
 }
 
 /* ---------- start ---------- */
 apply();
-const old = localStorage.getItem('calc.sheet');           // the single sheet from the first version
-if (old) { const text = JSON.parse(old); if (text.trim()) store.newSheet({ text }); localStorage.removeItem('calc.sheet'); }
+const old = localStorage.getItem('calc.sheet'); // the single sheet from the first version
+if (old) {
+  const text = JSON.parse(old);
+  if (text.trim()) store.newSheet({ text });
+  localStorage.removeItem('calc.sheet');
+}
 store.backupToday();
 // A tab opened for one sheet, and any tab that is reloaded, stays on its own sheet.
 const linkedTo = /^#sheet=(.+)$/.exec(location.hash)?.[1];
 if (linkedTo) history.replaceState(null, '', location.pathname + location.search);
-const last = [linkedTo, sessionStorage.getItem('calc.tab'), store.lastOpen()].find((id) => id && (id === DEFINITIONS || store.getSheet(id)));
-if (last) open(last, !touch); else openFirst();
+const last = [linkedTo, sessionStorage.getItem('calc.tab'), store.lastOpen()].find(
+  (id) => id && (id === DEFINITIONS || store.getSheet(id)),
+);
+if (last) open(last, !touch);
+else openFirst();
 // After long enough away, a new sheet if that is wanted: an empty one that is there already will do.
 function comeBack() {
   const away = Date.now() - store.leftAt();
   if (!settings.opening || away < settings.opening * 6e4 || document.querySelector('dialog[open]')) return;
   const blank = store.allSheets().find((s) => !s.trashed && !s.archived && !s.text.trim());
-  if (blank) open(blank.id, !touch); else if (settings.heading) createWithHeading(); else open(store.newSheet().id, !touch);
+  if (blank) open(blank.id, !touch);
+  else if (settings.heading) createWithHeading();
+  else open(store.newSheet().id, !touch);
 }
-if (touch) { app.pad = createKeypad(app.view); $('pad').append(app.pad.root); app.pad.refresh(); swipeKeyboards(); } else if (settings.keypad) showKeypad(true);
+if (touch) {
+  app.pad = createKeypad(app.view);
+  $('pad').append(app.pad.root);
+  app.pad.refresh();
+  swipeKeyboards();
+} else if (settings.keypad) showKeypad(true);
 if (!linkedTo) comeBack();
 app.view.scrollDOM.addEventListener('scroll', showTitle, { passive: true });
 
-addEventListener('pagehide', () => { save(); leave(); if (!document.hidden) store.setLeft(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); leave(); store.setLeft(); } else { store.backupToday(); comeBack(); } });
+addEventListener('pagehide', () => {
+  save();
+  leave();
+  if (!document.hidden) store.setLeft();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    save();
+    leave();
+    store.setLeft();
+  } else {
+    store.backupToday();
+    comeBack();
+  }
+});
 addEventListener('storage', (e) => {
   if (!e.key?.startsWith('calc.')) return;
-  if (e.key === `calc.sheet.${app.current}` && !app.dirty) { if (e.newValue) open(app.current, false); else { app.current = null; openFirst(); } } else if (e.key === `calc.sheet.${DEFINITIONS}`) { loadGlobals(); app.view.dispatch({ effects: recalc.of(null) }); }
+  if (e.key === `calc.sheet.${app.current}` && !app.dirty) {
+    if (e.newValue) open(app.current, false);
+    else {
+      app.current = null;
+      openFirst();
+    }
+  } else if (e.key === `calc.sheet.${DEFINITIONS}`) {
+    loadGlobals();
+    app.view.dispatch({ effects: recalc.of(null) });
+  }
   drawList();
 });
-setInterval(() => { if (!document.hidden) app.view.dispatch({ effects: recalc.of(null) }); }, 60000);
+setInterval(() => {
+  if (!document.hidden) app.view.dispatch({ effects: recalc.of(null) });
+}, 60000);
 keepRatesFresh();
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js');

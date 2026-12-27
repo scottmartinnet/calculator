@@ -12,44 +12,74 @@ import { Totals, addUp, avg } from './totals.js';
 import { CalcError, fail, isMoney } from './values.js';
 import { toLocal, format, cents } from './write.js';
 
-export const NAMED = /^\s*((?:\d+(?:st|nd|rd|th) |(?:19|20)\d\d )?\p{L}(?:[\p{L}\p{N}_ '’&-]|(?<=\p{L})\/(?=\p{L}[^=/]*=\s*[^\s=])|(?<=[\p{L} ])%|(?<= )\([\p{L} ]+\))*?)\s*([-+*/×÷])?=(?!=)/u;          // also what the editor takes for a name
+export const NAMED =
+  /^\s*((?:\d+(?:st|nd|rd|th) |(?:19|20)\d\d )?\p{L}(?:[\p{L}\p{N}_ '’&-]|(?<=\p{L})\/(?=\p{L}[^=/]*=\s*[^\s=])|(?<=[\p{L} ])%|(?<= )\([\p{L} ]+\))*?)\s*([-+*/×÷])?=(?!=)/u; // also what the editor takes for a name
 const NAME = new RegExp(NAMED.source + '\\s*(.*)$', 'u');
 const LABEL = /^((?:[^:]*[\p{L})"][^:]*)):(?:\s+|$)(.*)$/u;
 // Where a line mentions others by number, as in line3 + 5. Not in a label, a note or a quotation, or where line3 is a value's own name.
 export function lineRefs(text, names) {
-  const skip = LABEL.exec(text), from = skip ? text.length - skip[2].length : 0, end = /(^|\s)\/\/.*$/.exec(text)?.index ?? text.length;
+  const skip = LABEL.exec(text),
+    from = skip ? text.length - skip[2].length : 0,
+    end = /(^|\s)\/\/.*$/.exec(text)?.index ?? text.length;
   if (/^\s*#{1,6}\s/.test(text)) return [];
-  return [...text.matchAll(/"[^"]*"|(?<![\p{L}\p{N}_#])line(\d+)(?![\p{L}\p{N}_])(?!\s*[-+]?=(?!=))/giu)].filter((m) => m[1] && m.index >= from && m.index < end && !names.has(m[0].toLowerCase())).map((m) => ({ from: m.index, to: m.index + m[0].length, n: +m[1] }));
+  return [...text.matchAll(/"[^"]*"|(?<![\p{L}\p{N}_#])line(\d+)(?![\p{L}\p{N}_])(?!\s*[-+]?=(?!=))/giu)]
+    .filter((m) => m[1] && m.index >= from && m.index < end && !names.has(m[0].toLowerCase()))
+    .map((m) => ({ from: m.index, to: m.index + m[0].length, n: +m[1] }));
 }
 // Lines that take something off: "Discount 10%", "Coupon $5".
-const OFF = /^(?:[\p{L}' -]*\s)?(?:discount|coupon|rebate|voucher|markdown)\s*[:=]?\s*(?:\d[\d.,]*\s?%|[$€£¥₹]\s?\d[\d.,]*)$|^(?:less\s+)?(?:\d[\d.,]*\s?%|[$€£¥₹]\s?\d[\d.,]*)\s+(?:off|discount|coupon|rebate|voucher|markdown)$/iu;
-const TITLE = /^(?:invoice|quote|order|week|day|month|year|trip|phase|part|chapter|room|section|version|project|budget|sprint|(?:party|table|group|class|team) of)\s+#?\d+$|^\p{L}[\p{L} ]* (?:19|20)\d\d$/iu;
+const OFF =
+  /^(?:[\p{L}' -]*\s)?(?:discount|coupon|rebate|voucher|markdown)\s*[:=]?\s*(?:\d[\d.,]*\s?%|[$€£¥₹]\s?\d[\d.,]*)$|^(?:less\s+)?(?:\d[\d.,]*\s?%|[$€£¥₹]\s?\d[\d.,]*)\s+(?:off|discount|coupon|rebate|voucher|markdown)$/iu;
+const TITLE =
+  /^(?:invoice|quote|order|week|day|month|year|trip|phase|part|chapter|room|section|version|project|budget|sprint|(?:party|table|group|class|team) of)\s+#?\d+$|^\p{L}[\p{L} ]* (?:19|20)\d\d$/iu;
 const TAXNAME = new RegExp(`^${TAX}$`, 'i');
 
 // Runs something that may not work out: null then, and anything but a wrong sum still stops the program.
-const attempt = (f) => { try { return f(); } catch (e) { if (e instanceof CalcError) return null; throw e; } };
+const attempt = (f) => {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof CalcError) return null;
+    throw e;
+  }
+};
 
 class Sheet {
   results = [];
-  tags = {};                    // tag -> the values that have it
-  refs = {};                    // line id -> its value and row, for linked answers
-  defined = {};                 // name -> the row that last gave it a value
-  gone = new Set();             // names that ended at a divider
+  tags = {}; // tag -> the values that have it
+  refs = {}; // line id -> its value and row, for linked answers
+  defined = {}; // name -> the row that last gave it a value
+  gone = new Set(); // names that ended at a divider
   totals = new Totals();
-  prev = null;                  // the answer above, and where it is
+  prev = null; // the answer above, and where it is
   prevRow = -1;
-  chained = -1;                 // the last row that carried on from the one above
+  chained = -1; // the last row that carried on from the one above
 
   constructor(opts) {
-    const at = opts.now ?? new Date(), zone = opts.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, utc = +at;
+    const at = opts.now ?? new Date(),
+      zone = opts.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      utc = +at;
     this.opts = opts;
     this.vars = Object.assign(Object.create(null), opts.globals);
     this.names = new Set(Object.keys(this.vars));
-    this.setting = { vars: this.vars, now: utc + zoneOffset(zone, utc) * 6e4, utc, zone, rates: opts.rates, past: opts.past, dayFirst: opts.dayFirst };
+    this.setting = {
+      vars: this.vars,
+      now: utc + zoneOffset(zone, utc) * 6e4,
+      utc,
+      zone,
+      rates: opts.rates,
+      past: opts.past,
+      dayFirst: opts.dayFirst,
+    };
   }
-  has(name) { return name.toLowerCase() in this.vars; }
-  use(row) { this.results[row].used = true; }
-  count(rows) { for (const row of rows || []) this.results[row].summed = true; }
+  has(name) {
+    return name.toLowerCase() in this.vars;
+  }
+  use(row) {
+    this.results[row].used = true;
+  }
+  count(rows) {
+    for (const row of rows || []) this.results[row].summed = true;
+  }
 
   add(raw, row) {
     const text = raw.replace(/(^|\s)\/\/.*$/, '');
@@ -58,8 +88,16 @@ class Sheet {
 
   // Headings, dividers and blank lines.
   marker(text) {
-    if (/^\s*#{1,6}\s/.test(text)) { this.totals.clear(); this.prev = null; return { kind: 'heading' }; }
-    if (/^\s*-{3,}\s*$/.test(text)) { this.totals.clear(); if (!this.opts.keepNames) this.forget(); return { kind: 'divider' }; }
+    if (/^\s*#{1,6}\s/.test(text)) {
+      this.totals.clear();
+      this.prev = null;
+      return { kind: 'heading' };
+    }
+    if (/^\s*-{3,}\s*$/.test(text)) {
+      this.totals.clear();
+      if (!this.opts.keepNames) this.forget();
+      return { kind: 'divider' };
+    }
     return text.trim() ? null : { kind: 'blank', canTotal: this.totals.items.length > 1 };
   }
   // A divider ends the names above it, apart from those defined for every sheet.
@@ -68,13 +106,25 @@ class Sheet {
     this.tags = {};
     for (const n in this.vars) {
       if (this.vars[n] === globals[n]) continue;
-      if (n in globals) this.vars[n] = globals[n]; else { delete this.vars[n]; this.gone.add(n); }
+      if (n in globals) this.vars[n] = globals[n];
+      else {
+        delete this.vars[n];
+        this.gone.add(n);
+      }
     }
   }
 
   answer(text, row) {
     // body is what is left to work out; the steps below take the rest of the line off it, or put answers into it.
-    const line = { text, row, body: text, name: null, op: null, tags: [], cx: { ...this.setting, vals: [], hasInput: false, uses: new Set() } };
+    const line = {
+      text,
+      row,
+      body: text,
+      name: null,
+      op: null,
+      tags: [],
+      cx: { ...this.setting, vals: [], hasInput: false, uses: new Set() },
+    };
     try {
       this.readLinks(line);
       this.readLabel(line);
@@ -89,11 +139,15 @@ class Sheet {
       return { kind: 'none', error: e.message || undefined, part: e.message ? this.soFar(line) : undefined, name: line.name };
     }
   }
-  put(line, v) { line.cx.hasInput = true; return hold(v, line.cx); }
+  put(line, v) {
+    line.cx.hasInput = true;
+    return hold(v, line.cx);
+  }
 
   // line3, and ⟦7⟧ for the answer of the line whose id is 7
   readLinks(line) {
-    const { cx } = line, names = Object.keys(this.vars);
+    const { cx } = line,
+      names = Object.keys(this.vars);
     for (const { from, to, n } of lineRefs(line.body, new Set(names)).reverse()) {
       if (!this.results[n - 1]?.value) fail(`line ${n} has no answer above`);
       line.body = `${line.body.slice(0, from)}⟦-${n}⟧${line.body.slice(to)}`;
@@ -101,7 +155,8 @@ class Sheet {
     // A linked answer beside another value has a sign missing: multiplying them would look like a real answer.
     if (/⟦/.test(line.body) && !/\b(?:max|min|sum|average|avg|mean|median|count|gcd|lcm|total)\b/i.test(line.body)) {
       const known = names.map(esc).join('|');
-      const value = `[\\d$€£¥₹⟦]${known && `|(?:${known})(?![\\p{L}\\p{N}_])`}`, before = `[\\d%⟧]${known && `|(?<![\\p{L}\\p{N}_])(?:${known})`}`;
+      const value = `[\\d$€£¥₹⟦]${known && `|(?:${known})(?![\\p{L}\\p{N}_])`}`,
+        before = `[\\d%⟧]${known && `|(?<![\\p{L}\\p{N}_])(?:${known})`}`;
       if (new RegExp(`⟧\\s*(?:${value})|(?:${before})\\s*⟦`, 'iu').test(line.body)) fail('needs a sign between the values');
     }
     line.body = line.body.replace(/⟦(-?\d+)⟧/g, (r, id) => {
@@ -146,20 +201,34 @@ class Sheet {
 
   // rent = $2,000, rent += $50, and "trip cost =" for the subtotal
   readName(line) {
-    const { cx } = line, m = NAME.exec(line.body), above = this.totals.items.length;
-    if (m && !/^if\s/i.test(m[1])) { line.name = m[1].trim().toLowerCase(); line.op = m[2]; line.body = m[3]; }
+    const { cx } = line,
+      m = NAME.exec(line.body),
+      above = this.totals.items.length;
+    if (m && !/^if\s/i.test(m[1])) {
+      line.name = m[1].trim().toLowerCase();
+      line.op = m[2];
+      line.body = m[3];
+    }
     line.body = line.body.replace(/=\s*$/, '').trim();
     if (line.body) return null;
     if (line.name && !line.op) {
       // "half of 80 =" is a sum with its equals sign, not a name waiting for a value
       if (!(line.name in this.vars)) {
-        const said = m[1].trim(), was = cx.hasInput;
+        const said = m[1].trim(),
+          was = cx.hasInput;
         cx.hasInput = true;
         const v = attempt(() => evaluate(said, cx));
         cx.hasInput = was;
-        if (v && !v.loose && (/\d/.test(said) || !above)) { line.name = null; line.body = said; return null; }
+        if (v && !v.loose && (/\d/.test(said) || !above)) {
+          line.name = null;
+          line.body = said;
+          return null;
+        }
       }
-      if (above) { line.body = 'total'; return null; }
+      if (above) {
+        line.body = 'total';
+        return null;
+      }
     }
     return { kind: line.name ? 'pending' : 'blank' };
   }
@@ -171,50 +240,72 @@ class Sheet {
       line.isTagSum = true;
       return this.put(line, (/^(t|s)/i.test(k) ? addUp : avg)(vals, line.cx));
     });
-    line.body = line.body.replace(/(?:^|\s)#([\p{L}][\p{L}\p{N}_-]*)/gu, (r, t) => { line.tags.push(t.toLowerCase()); return ' '; });
+    line.body = line.body.replace(/(?:^|\s)#([\p{L}][\p{L}\p{N}_-]*)/gu, (r, t) => {
+      line.tags.push(t.toLowerCase());
+      return ' ';
+    });
   }
 
   // "total" and "average": a line that adds up, or one that uses a total in a sum
   readTotal(line) {
-    const { totals } = this, { body } = line;
-    const word = /^(total|subtotal|grand total|sum|average|avg)(?=\s*$|\s*[-+*/×÷^]|\s+(?:in|as|to|less|plus|minus|times|over|per|divided|split|rounded|with|by|for)\s)/i.exec(body);
+    const { totals } = this,
+      { body } = line;
+    const word =
+      /^(total|subtotal|grand total|sum|average|avg)(?=\s*$|\s*[-+*/×÷^]|\s+(?:in|as|to|less|plus|minus|times|over|per|divided|split|rounded|with|by|for)\s)/i.exec(
+        body,
+      );
     const used = this.totalUsed(body, word);
-    if (used && (totals.items.length || totals.last) && (used === word || /[\d%\uE001]$/.test(used[1]) || this.has(used[1]))) this.useTotal(line, used, used === word);
+    if (used && (totals.items.length || totals.last) && (used === word || /[\d%\uE001]$/.test(used[1]) || this.has(used[1])))
+      this.useTotal(line, used, used === word);
     else if (word && !this.has(word[1])) this.makeTotal(line, word);
   }
   // Just under a total, or in the middle of a line, "total" is only being used: total / 3, 15% of total.
   totalUsed(body, word) {
     const { totals, results } = this;
     if ('total' in this.vars || ('subtotal' in this.vars && /\bsubtotal\b/i.test(body))) return null;
-    const only = ({ v, row }) => v.ofSum || (results[row].name && mentions(results[row].name, body));          // lines that look at the total, or are named here
+    const only = ({ v, row }) => v.ofSum || (results[row].name && mentions(results[row].name, body)); // lines that look at the total, or are named here
     if (/^(?:sub)?total(?=\s*\S)/i.test(body) && totals.subs.length < 2 && totals.last && totals.items.every(only)) return word;
     return /(?<=(\S+)\s*(?:\b(?:of|on|off)\b(?: the)?|[-+*/×÷])\s*)(?:sub)?total(?=$|\s+(?:as|in|to)\s+\S+$)/i.exec(body);
   }
   useTotal(line, used, first) {
-    const { totals, results } = this, { cx, body } = line, before = body.slice(0, used.index), after = body.slice(used.index + used[0].length);
+    const { totals, results } = this,
+      { cx, body } = line,
+      before = body.slice(0, used.index),
+      after = body.slice(used.index + used[0].length);
     cx.hasInput = true;
-    const takes = /[-−–]\s*$/, vals = totals.within(takes.test(before) ? before.replace(takes, '').trim().toLowerCase() : null);
+    const takes = /[-−–]\s*$/,
+      vals = totals.within(takes.test(before) ? before.replace(takes, '').trim().toLowerCase() : null);
     // How the line looks at the total, so that budget - total, twice, gives the same answer twice.
     line.ofSum = first ? false : /\bof(?: the)?\s*$/i.test(before) ? 'part' : /\bo(?:n|ff)(?: the)?\s*$/i.test(before) ? 'whole' : 'view';
-    if (first) {          // the same money said another way, so not added to the next total
+    if (first) {
+      // the same money said another way, so not added to the next total
       line.again = true;
-      line.part = /^\s*(?:[/÷]|in\b|as\b|to\b)/i.test(after);          // a share of it, or another currency: the total itself still counts
+      line.part = /^\s*(?:[/÷]|in\b|as\b|to\b)/i.test(after); // a share of it, or another currency: the total itself still counts
       if (!line.part) {
         this.use(totals.last.row);
         this.count(totals.last.open);
-        if (!totals.items.some(({ row }) => results[row].name)) { this.count(totals.items.map((x) => x.row)); totals.items = []; }
+        if (!totals.items.some(({ row }) => results[row].name)) {
+          this.count(totals.items.map((x) => x.row));
+          totals.items = [];
+        }
       }
     }
     line.body = before + hold(!first && vals.length ? addUp(vals, cx) : totals.last.v, cx) + after;
   }
   makeTotal(line, word) {
-    const { totals, results } = this, { cx } = line, rest = line.body.slice(word[0].length);
+    const { totals, results } = this,
+      { cx } = line,
+      rest = line.body.slice(word[0].length);
     cx.hasInput = line.isTotal = true;
     line.isSub = /^sub/i.test(word[1]);
     line.isAverage = /^a/i.test(word[1]);
     // total + tax, with tax = 8% among the lines above: once is enough
-    totals.items = totals.items.filter(({ row }) => !(results[row].name && results[row].value.t === 'pct' && new RegExp(`^\\s*[-+]\\s*${esc(results[row].name)}\\s*$`, 'i').test(rest)));
-    const own = totals.items.map((x) => x.v), sum = line.isAverage ? { vals: own.length || !totals.last ? own : totals.last.vals } : totals.pool(word[1]);
+    totals.items = totals.items.filter(
+      ({ row }) =>
+        !(results[row].name && results[row].value.t === 'pct' && new RegExp(`^\\s*[-+]\\s*${esc(results[row].name)}\\s*$`, 'i').test(rest)),
+    );
+    const own = totals.items.map((x) => x.v),
+      sum = line.isAverage ? { vals: own.length || !totals.last ? own : totals.last.vals } : totals.pool(word[1]);
     if (!sum.vals.length) fail('nothing above to add up');
     sum.v = (line.isAverage ? avg : addUp)(sum.vals, cx);
     // A share or another currency is only another look at the lines above, which still count themselves.
@@ -227,7 +318,10 @@ class Sheet {
   readPrevious(line) {
     const { prev } = this;
     if (this.isBullet(line.body)) line.body = line.body.replace(/^\s*[*×]\s+/, '');
-    if (prev && this.carriesOn(line)) { line.carried = line.usesPrev = true; line.body = `${this.put(line, prev)} ${line.body}`; }
+    if (prev && this.carriesOn(line)) {
+      line.carried = line.usesPrev = true;
+      line.body = `${this.put(line, prev)} ${line.body}`;
+    }
     line.body = line.body.replace(/\b(prev|previous|ans)\b/gi, (r) => {
       if (this.has(r)) return r;
       if (!prev) fail('no answer above');
@@ -240,11 +334,15 @@ class Sheet {
     if (/^\s*[*×]\s+[$€£¥₹]/.test(body)) return !this.prev || isMoney(this.prev);
     if (!/^\s*[*×]\s+\p{L}/u.test(body)) return false;
     const rest = body.trim().slice(1).trim().toLowerCase();
-    return !Object.keys(this.vars).some((n) => rest.startsWith(n)) && !/^(?:\p{L}+\s*\(|(?:pi|half|a|an|the|one|two|three|twice|double|sqrt|square|cube)\b)/iu.test(rest);
+    return (
+      !Object.keys(this.vars).some((n) => rest.startsWith(n)) &&
+      !/^(?:\p{L}+\s*\(|(?:pi|half|a|an|the|one|two|three|twice|double|sqrt|square|cube)\b)/iu.test(rest)
+    );
   }
   carriesOn({ body, row }) {
     if (this.opts.carry === false) return false;
-    const s = body.trim(), below = this.prevRow === row - 1;
+    const s = body.trim(),
+      below = this.prevRow === row - 1;
     if (/^[+*/×÷^]/.test(s)) return !(below && s[0] === '+' && this.prev.minus);
     // "- $20" under an amount is an amount of its own, unless that one is a total or already carried on.
     if (!/^[-−–]\s/.test(s) || !below || (this.chained !== this.prevRow && this.totals.last?.row !== this.prevRow)) return false;
@@ -252,10 +350,11 @@ class Sheet {
   }
 
   workOut(line) {
-    const { cx, body, name, op } = line, { opts, vars } = this;
+    const { cx, body, name, op } = line,
+      { opts, vars } = this;
     cx.hasInput ||= /\d/.test(body) || Object.keys(vars).some((n) => mentions(n, body));
     if (/[-+*/×÷^=]/.test(body)) for (const n of this.gone) if (mentions(n, body)) fail(`${n} ended at the divider`);
-    if (/^[a-df-z]\s*[-+]\s*\S/i.test(body) && !this.has(body[0])) fail();          // x + 1, before x has a value
+    if (/^[a-df-z]\s*[-+]\s*\S/i.test(body) && !this.has(body[0])) fail(); // x + 1, before x has a value
     line.written = body;
     let v = evaluateLine(body, cx);
     delete v.group;
@@ -267,30 +366,49 @@ class Sheet {
 
   // Writes the answer, and keeps what later lines need to know about it.
   record(line, v) {
-    const { row, name, op, cx, text } = line, { opts, results, totals } = this;
-    const look = { ...opts.format, ...opts.formats?.[row] }, shown = format(v, cx, { ...look, exact: !!name });
+    const { row, name, op, cx, text } = line,
+      { opts, results, totals } = this;
+    const look = { ...opts.format, ...opts.formats?.[row] },
+      shown = format(v, cx, { ...look, exact: !!name });
     if (name) v = this.define(name, v, text);
     for (const n of cx.uses) if (n in this.defined) this.use(this.defined[n]);
     if (op && name in this.defined) this.use(this.defined[name]);
     if (line.usesPrev && this.prevRow >= 0) this.use(this.prevRow);
     if (name) this.defined[name] = row;
-    if (!name && !((look.dp ?? v.dp) > 2) && look.cents !== false) v = cents(v);          // a name keeps the full amount, and shows it
-    if (line.carried) { this.chained = row; totals.replace(this.prevRow); }
+    if (!name && !((look.dp ?? v.dp) > 2) && look.cents !== false) v = cents(v); // a name keeps the full amount, and shows it
+    if (line.carried) {
+      this.chained = row;
+      totals.replace(this.prevRow);
+    }
 
     const said = text.replace(/#\S+/g, '').trim();
     if (!op && OFF.test(said)) v = { ...v, off: true };
     if (!name && TITLE.test(said)) v = { ...v, title: true };
-    const aside = (line.isTotal && line.isAverage) || line.part || undefined, sums = line.isTotal && !aside ? line.sum.rows : undefined;
+    const aside = (line.isTotal && line.isAverage) || line.part || undefined,
+      sums = line.isTotal && !aside ? line.sum.rows : undefined;
     if (line.isTotal) this.closeTotal(line, v);
     else if (!op && !line.isTagSum && !line.again) {
-      if (line.ofSum === 'whole') { this.count(totals.items.map((x) => x.row)); totals.items = []; }          // 8% on total: the new total
+      if (line.ofSum === 'whole') {
+        this.count(totals.items.map((x) => x.row));
+        totals.items = [];
+      } // 8% on total: the new total
       totals.items.push({ v: line.ofSum ? { ...v, ofSum: line.ofSum, ofPart: line.ofSum === 'part' } : v, row, name });
     }
     for (const t of line.tags) (this.tags[t] ||= []).push(v);
     this.prev = /^[-−–]\s/.test(said) && !line.carried ? { ...v, minus: true } : v;
     this.prevRow = row;
     if (opts.ids?.[row]) this.refs[opts.ids[row]] = { v, row };
-    return { kind: line.isTotal ? 'total' : 'value', text: shown, value: v, name, phrase: cx.phrase || undefined, canTotal: totals.items.length > 1 || undefined, used: line.isTagSum || undefined, sums, aside };
+    return {
+      kind: line.isTotal ? 'total' : 'value',
+      text: shown,
+      value: v,
+      name,
+      phrase: cx.phrase || undefined,
+      canTotal: totals.items.length > 1 || undefined,
+      used: line.isTagSum || undefined,
+      sums,
+      aside,
+    };
   }
   define(name, v, text) {
     if (/(?:per|\/|each) ?(?:person|head|guest)?\s*$/i.test(text)) v = { ...v, each: true };
@@ -305,7 +423,10 @@ class Sheet {
     const { totals, results } = this;
     if (!part) {
       this.count(sum.rows);
-      for (const x of sum.from) { this.use(x.row); this.count(results[x.row].open); }
+      for (const x of sum.from) {
+        this.use(x.row);
+        this.count(results[x.row].open);
+      }
     }
     totals.last = { v: part ? sum.v : v, row, vals: sum.vals, open: part ? sum.rows : undefined };
     totals.subs = isSub && !part ? [...totals.subs.filter((x) => !sum.from.includes(x)), totals.last] : [];
@@ -315,13 +436,15 @@ class Sheet {
   // While "200 kg in l" is on its way to "lb", the editor can show the part before it.
   soFar({ written, cx }) {
     const before = written?.replace(/\s*(?:\s(?:in|to|as)\s|[-+*/×÷−])\s*\S+\s*$/i, '');
-    return before && before !== written ? attempt(() => format(evaluateLine(before, cx), cx, this.opts.format)) ?? undefined : undefined;
+    return before && before !== written ? (attempt(() => format(evaluateLine(before, cx), cx, this.opts.format)) ?? undefined) : undefined;
   }
 }
 
 export function calculate(source, opts = {}) {
   configure(opts);
   const sheet = new Sheet(opts);
-  toUS(source, opts.format?.region).split('\n').forEach((raw, row) => sheet.add(raw, row));
+  toUS(source, opts.format?.region)
+    .split('\n')
+    .forEach((raw, row) => sheet.add(raw, row));
   return { results: sheet.results, names: [...sheet.names], vars: sheet.vars, units: custom, canTotal: sheet.totals.items.length > 1 };
 }
