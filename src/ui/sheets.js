@@ -8,12 +8,13 @@ import { copy, toast, openMenu, el } from '../menu.js';
 import { answerMenu, speakSoon } from './answer.js';
 import { drawList, closeDrawer, listOrder } from './list.js';
 import { loadGlobals } from './rates.js';
-import { touch, places, app, $, narrow } from './state.js';
+import { touch, places, app, $, narrow, onBack } from './state.js';
 import { showTotal } from './total.js';
 import * as store from '../store.js';
 import { settings, DEFINITIONS } from '../store.js';
 
-let saving = 0;
+let saving = 0,
+  stopWaiting = null; // for the back button, while the keypad is up
 export const ui = {
   copy: (r, line) =>
     copy(settings.copyAs === 'line' ? withAnswer(line, r) : settings.copyAs === 'number' ? bare(r, settings.region) : r.text),
@@ -64,7 +65,12 @@ export const ui = {
     }
     if (settings.speak !== 'off' && u.docChanged && u.transactions.some((t) => t.isUserEvent('input') || t.isUserEvent('delete')))
       speakSoon();
-    if (u.focusChanged) document.documentElement.classList.toggle('typing', u.view.hasFocus);
+    if (u.focusChanged) {
+      const typing = u.view.hasFocus;
+      document.documentElement.classList.toggle('typing', typing);
+      stopWaiting?.();
+      stopWaiting = touch && typing ? onBack(() => app.view.contentDOM.blur()) : null;
+    }
   },
 };
 // Renaming on the Definitions sheet: the other sheets that use the name.
