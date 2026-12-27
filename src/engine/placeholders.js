@@ -35,7 +35,6 @@ export function holdVariables(s, cx) {
   s = s.replace(/\b(over|for|after|in) (years|months)( \2)?(?= (?:at|with|compound\w*)\b|$)/gi, (r, w, n) => {
     const v = cx.vars[n.toLowerCase()];
     if (!v || !isPlain(v)) return r;
-    cx.uses?.add(n.toLowerCase());
     return `${w} ${v.n} ${n}`;
   });
   const names = Object.keys(cx.vars).sort((a, b) => b.length - a.length);
@@ -69,7 +68,6 @@ export function holdVariables(s, cx) {
       if (unit && (rateUnit(before, n, cx) || (/\d\s?$/.test(before) && !/\uE001$/.test(before)) || /\b(?:in|to|as|per)\s$/i.test(before)))
         return r;
       if (unit?.[0][0].time && /^\s+(?:until|till|since|between|left|remaining)\b/i.test(all.slice(at + r.length))) return r; // days until June 1
-      cx.uses?.add(n);
       return ` ${hold(counted(n), cx)} `;
     });
   }

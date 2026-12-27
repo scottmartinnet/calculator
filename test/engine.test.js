@@ -266,9 +266,7 @@ test('every prefix of a line is safe to type', () => {
 test('linked answers follow their line, not its position', () => {
   const run = (src, ids) => calculate(src, { ...opts, ids }).results;
   assert.equal(run('10\n⟦1⟧ × 3', [1]).at(-1).text, '30');
-  const moved = run('5\n10\n⟦1⟧ × 3', [0, 1]);
-  assert.equal(moved[2].text, '30');
-  assert.ok(moved[1].used && !moved[0].used);
+  assert.equal(run('5\n10\n⟦1⟧ × 3', [0, 1])[2].text, '30');
   assert.ok(run('⟦1⟧ × 3\n10', [0, 1])[0].error);
 });
 test('answer formatting is display only', () => {
@@ -391,14 +389,15 @@ test('a half-typed line keeps the answer of its finished part', () => {
   const [r] = calculate('200 kg in l', opts).results;
   assert.deepEqual([r.text, r.part, r.error], [undefined, '200 kg', "can't convert kg to L"]);
 });
-test('the running total counts every line once', () => {
+test('the running total counts every line', () => {
   const sum = (src, kind = 'total') => sheetTotal(calculate(src, opts).results, kind, opts);
   assert.equal(sum('rent = $2,000\nfood $150'), '$2,150.00'); // a name nothing else uses
-  assert.equal(sum('rent = $2,000\nrent × 12'), '$24,000.00'); // used by a later line
+  assert.equal(sum('rent = $2,000\nrent × 12'), '$26,000.00'); // also one a later line uses
   assert.equal(sum('$100\n+ 5%'), '$105.00'); // carried on
-  assert.equal(sum('$100\nprev × 2\n$1'), '$201.00');
+  assert.equal(sum('$100\nprev × 2\n$1'), '$301.00');
   assert.equal(sum('$20\n$30\ntotal\n$5'), '$55.00');
-  assert.equal(sum('$20\n$30\ncost =\ncost × 2'), '$100.00');
+  assert.equal(sum('$20\n$30\ncost =\ncost × 2'), '$150.00');
+  assert.equal(sum('budget = $500\n$20\n$30\nbudget - total'), '$550.00');
   assert.equal(sum('$20\n$30\naverage'), '$50.00');
   assert.equal(sum('x = 5\nx += 3\n2'), '10');
   assert.equal(sum('$20 #a\n$30 #a\ntotal of #a'), '$50.00');
@@ -1021,7 +1020,6 @@ test('a line by its number', () => {
   assert.deepEqual(run('10\nline1 = 7\nline1 + 1'), ['10', '7', '8']);
   assert.deepEqual(run('10\n20\nline1 line2'), ['10', '20', 'needs a sign between the values']);
   assert.deepEqual(run('10\n"line1" 5 // line1'), ['10', '5']);
-  assert.equal(calculate('10\nline1 + 5').results[0].used, true);
   assert.deepEqual(lineRefs('x: line2 + "line3" // line4', new Set()), [{ from: 3, to: 8, n: 2 }]);
   assert.deepEqual(
     lineRefs('line2 + line3', new Set(['line3'])).map((r) => r.n),
@@ -1229,15 +1227,23 @@ test('a total used again is not added to the sheet total', () => {
   assert.equal(total('$10\n$20\ntotal\n15% of total'), '$34.50');
   assert.equal(total('$10\n$20\ntotal\ntotal + 10%'), '$33.00');
 });
-test('a share of an earlier line is added beside it in the sheet total', () => {
-  const total = (src) => sheetTotal(calculate(src, { ...opts, ids: [1, 2, 3] }).results, 'total', opts);
-  for (const src of ['123\n⟦1⟧ × 15%', '123\n15% of ⟦1⟧', '123\n× 15%']) assert.equal(total(src), '141.45', src);
-  assert.equal(total('rent = $2,000\nrent × 15%'), '$2,300.00');
-  assert.equal(total('tax = 8%\n$100\n⟦2⟧ × tax'), '$108.00');
-  assert.equal(total('123\n⟦1⟧ + 15%'), '141.45');
-  assert.equal(total('123\n⟦1⟧ × 115%'), '141.45');
-  assert.equal(total('rent = $2,000\nrent × 12'), '$24,000.00');
-  assert.equal(total('3 kg\n12 kg\n+ $5'), '15 kg');
+test('the running total says what a total line there would', () => {
+  const o = { ...opts, ids: [1, 2, 3] };
+  for (const [src, a] of [
+    ['123\n⟦1⟧ × 15%', '141.45'],
+    ['123\n15% of ⟦1⟧', '141.45'],
+    ['123\n× 15%', '141.45'],
+    ['123\n⟦1⟧ + 15%', '264.45'],
+    ['123\n+ 15%', '141.45'], // one amount
+    ['$100\n$20\n⟦1⟧ + ⟦2⟧', '$240.00'],
+    ['$100\n⟦1⟧ + $5\n⟦2⟧ + $5', '$315.00'],
+    ['rent = $2,000\nrent × 15%', '$2,300.00'],
+    ['b = $4\n$1\nb += $2', '$7.00'],
+    ['3 kg\n12 kg\n+ $5', '15 kg'],
+  ]) {
+    assert.equal(sheetTotal(calculate(src, o).results, 'total', o), a, src);
+    assert.equal(calculate(`${src}\ntotal`, o).results.at(-1).text, a, `${src} and a total`);
+  }
 });
 test('names that are also units, and names with signs in them', () => {
   const last = (src) => answers(src).at(-1);

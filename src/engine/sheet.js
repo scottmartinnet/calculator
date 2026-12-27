@@ -123,8 +123,7 @@ class Sheet {
       name: null,
       op: null,
       tags: [],
-      links: new Map(), // placeholder -> the row whose answer it stands for
-      cx: { ...this.setting, vals: [], hasInput: false, uses: new Set() },
+      cx: { ...this.setting, vals: [], hasInput: false },
     };
     try {
       this.readLinks(line);
@@ -137,7 +136,6 @@ class Sheet {
       return this.record(line, this.workOut(line));
     } catch (e) {
       if (!(e instanceof CalcError)) throw e;
-      for (const [put, row] of line.links) if (put !== line.carried) this.use(row);
       return { kind: 'none', error: e.message || undefined, part: e.message ? this.soFar(line) : undefined, name: line.name };
     }
   }
@@ -163,9 +161,7 @@ class Sheet {
     }
     line.body = line.body.replace(/⟦(-?\d+)⟧/g, (r, id) => {
       const ref = id < 0 ? { v: this.results[-id - 1].value, row: -id - 1 } : this.refs[id] || fail('linked line has no answer above');
-      const put = this.put({ cx }, ref.v);
-      line.links.set(put, ref.row);
-      return ` ${put} `;
+      return ` ${this.put({ cx }, ref.v)} `;
     });
   }
 
@@ -322,15 +318,12 @@ class Sheet {
     const { prev } = this;
     if (this.isBullet(line.body)) line.body = line.body.replace(/^\s*[*×]\s+/, '');
     if (prev && this.carriesOn(line)) {
-      line.usesPrev = true;
-      line.carried = this.put(line, prev);
-      line.links.set(line.carried, this.prevRow);
-      line.body = `${line.carried} ${line.body}`;
+      line.carried = true;
+      line.body = `${this.put(line, prev)} ${line.body}`;
     }
     line.body = line.body.replace(/\b(prev|previous|ans)\b/gi, (r) => {
       if (this.has(r)) return r;
       if (!prev) fail('no answer above');
-      line.usesPrev = true;
       return this.put(line, prev);
     });
   }
@@ -376,22 +369,26 @@ class Sheet {
     const look = { ...opts.format, ...opts.formats?.[row] },
       shown = format(v, cx, { ...look, exact: !!name });
     if (name) v = this.define(name, v, text);
-    const whole = this.shareOf(line);
-    for (const row of line.links.values()) if (row !== whole) this.use(row);
-    for (const n of cx.uses) if (n in this.defined && this.defined[n] !== whole) this.use(this.defined[n]);
-    if (op && name in this.defined) this.use(this.defined[name]);
-    if (line.usesPrev && this.prevRow >= 0 && this.prevRow !== whole) this.use(this.prevRow);
+    if (op && name in this.defined) {
+      this.use(this.defined[name]);
+      const item = totals.items.find((x) => x.row === this.defined[name]);
+      if (item) Object.assign(item, { v, row }); // b += $2: the b above is this much now
+    }
     if (name) this.defined[name] = row;
     if (!name && !((look.dp ?? v.dp) > 2) && look.cents !== false) v = cents(v); // a name keeps the full amount, and shows it
     if (line.carried) {
       this.chained = row;
-      if (whole === null) totals.replace(this.prevRow);
+      // "+ $5" under an amount makes one amount of the two; "× 2" is an answer of its own, like one with a link in it
+      if (/^\s*[-+−–]/.test(text)) {
+        this.use(this.prevRow);
+        totals.replace(this.prevRow);
+      }
     }
 
     const said = text.replace(/#\S+/g, '').trim();
     if (!op && OFF.test(said)) v = { ...v, off: true };
     if (!name && TITLE.test(said)) v = { ...v, title: true };
-    const aside = (line.isTotal && line.isAverage) || line.part || undefined,
+    const aside = (line.isTotal && line.isAverage) || line.part || line.ofSum === 'view' || undefined, // budget - total only looks at the lines above
       sums = line.isTotal && !aside ? line.sum.rows : undefined;
     if (line.isTotal) this.closeTotal(line, v);
     else if (!op && !line.isTagSum && !line.again) {
@@ -416,17 +413,6 @@ class Sheet {
       sums,
       aside,
     };
-  }
-  // "rent × 15%" and "15% of rent" are amounts beside the rent, which still counts itself; "rent + 15%" has the rent in it.
-  // The row of that whole, or null.
-  shareOf({ written, links }) {
-    const m = /^(.+?) ?[×*x] ?(.+)$/.exec(written.trim()) || /^(.+?) of (.+)$/i.exec(written.trim());
-    if (!m) return null;
-    const rate = (s) =>
-      /^[\d.]+ ?%$/.test(s) ? parseFloat(s) / 100 : this.vars[s.toLowerCase()]?.t === 'pct' ? this.vars[s.toLowerCase()].n : 1;
-    const [a, b] = [m[1].trim(), m[2].trim()],
-      whole = rate(a) < 1 ? b : rate(b) < 1 ? a : null;
-    return whole === null ? null : (links.get(whole) ?? this.defined[whole.toLowerCase()] ?? null);
   }
   define(name, v, text) {
     if (/(?:per|\/|each) ?(?:person|head|guest)?\s*$/i.test(text)) v = { ...v, each: true };

@@ -54,7 +54,7 @@ export function summarize(values, kind, opts = {}) {
     throw e;
   }
 }
-// The running total: every line once, whether it stands alone, went into a total, or was used by a later line.
+// The running total: every line, also one that a later line uses, as in a total under them all. What went into a total counts once.
 export function sheetTotal(results, kind, opts) {
   const lines = results.filter((r) => r.kind === 'value' && !r.used);
   const pick =
@@ -138,7 +138,7 @@ export class Totals {
     if (!this.last || this.adjusts()) return this.pool('total').vals;
     return this.subs.length > 1 ? this.subs.map((x) => x.v) : [];
   }
-  // A line that carries on from the one above takes its place.
+  // A line that adds to the one above, or takes from it, takes its place.
   replace(row) {
     if (this.items.at(-1)?.row === row) this.items.pop();
     if (this.subs.at(-1)?.row === row) this.subs.pop();
