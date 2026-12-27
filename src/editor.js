@@ -57,6 +57,11 @@ export const picks = StateField.define({
     return v.size && (tr.docChanged || tr.selection) ? new Set() : v;
   },
 });
+// Whether the cursor was put where it is on purpose, by a click or the arrow keys, and not left there by typing.
+const placed = StateField.define({
+  create: () => false,
+  update: (v, tr) => (tr.docChanged ? false : tr.selection && !tr.effects.some((e) => e.is(pick)) ? tr.isUserEvent('select') : v),
+});
 const unpick = (view) => view.state.field(picks).size > 0 && (view.dispatch({ effects: pick.of(new Set()) }), true);
 // The lines being worked on together, in order: those picked, or the ones a selection runs over. One line is not a choice.
 export function chosen(state) {
@@ -70,12 +75,26 @@ export function chosen(state) {
     b = doc.lineAt(main.to).number;
   return b > a ? Array.from({ length: b - a + 1 }, (_, i) => a + i) : [];
 }
-const isPick = (e) => (/Mac|iP/.test(navigator.platform) ? e.metaKey && !e.ctrlKey : e.ctrlKey) && !e.shiftKey && !e.altKey && !e.button;
-function pickLine(view, n) {
-  const set = new Set(chosen(view.state));
-  if (!set.delete(n)) set.add(n);
-  view.dispatch({ effects: pick.of(set), selection: { anchor: view.state.selection.main.head } });
+// ⌘-click (Ctrl-click) picks a line or lets go of it. With Shift, or Shift alone once some are picked, it picks all the lines up to there.
+const isPick = (view, e) => {
+  const mod = /Mac|iP/.test(navigator.platform) ? e.metaKey && !e.ctrlKey : e.ctrlKey;
+  return !e.altKey && !e.button && (mod || (e.shiftKey && !e.metaKey && !e.ctrlKey && view.state.field(picks).size > 0));
+};
+function pickLine(view, n, run) {
+  const { state } = view;
+  view.dispatch(pickSpec(state, n, run));
   view.focus();
+}
+function pickSpec(state, n, run) {
+  const set = new Set(chosen(state)),
+    start = state.doc.lineAt(state.selection.main.head);
+  if (run) for (let k = Math.min(start.number, n); k <= Math.max(start.number, n); k++) set.add(k);
+  else {
+    // The line that was clicked first is one of them.
+    if (!set.size && start.number !== n && start.text.trim() && state.field(placed)) set.add(start.number);
+    if (!set.delete(n)) set.add(n);
+  }
+  return { effects: pick.of(set), selection: { anchor: state.doc.line(n).to } };
 }
 // Capitals for the selected words, leaving linked answers as they are.
 const CASES = {
@@ -414,7 +433,11 @@ const column = (onMenu) =>
       return hl ? new Answer('', hl) : null;
     },
     lineMarkerChange: (u) =>
-      u.selectionSet || u.focusChanged || u.geometryChanged || u.startState.field(answers) !== u.state.field(answers),
+      u.selectionSet ||
+      u.focusChanged ||
+      u.geometryChanged ||
+      u.startState.field(picks) !== u.state.field(picks) ||
+      u.startState.field(answers) !== u.state.field(answers),
     domEventHandlers: {
       mousedown: (v, b, e) => {
         e.preventDefault();
@@ -422,7 +445,7 @@ const column = (onMenu) =>
       },
       pointerdown: (view, block, e) => {
         dragged = false;
-        if (e.pointerType === 'mouse' && !e.button && !isPick(e)) dragAnswer(view, view.state.doc.lineAt(block.from).number, e);
+        if (e.pointerType === 'mouse' && !e.button && !isPick(view, e)) dragAnswer(view, view.state.doc.lineAt(block.from).number, e);
         return false;
       },
       click: (view, block, e) => {
@@ -432,7 +455,7 @@ const column = (onMenu) =>
           return true;
         }
         const n = view.state.doc.lineAt(block.from).number;
-        if (isPick(e)) pickLine(view, n);
+        if (isPick(view, e)) pickLine(view, n, e.shiftKey);
         else tapAnswer(view, n, onMenu);
         return true;
       },
@@ -1146,6 +1169,7 @@ export function sheetState({ text, meta, native, locked, ui }) {
       answers,
       pointed,
       picks,
+      placed,
       painter,
       column(ui),
       commas,
@@ -1191,11 +1215,11 @@ export function sheetState({ text, meta, native, locked, ui }) {
         },
         mousedown(e, view) {
           if (document.body.classList.contains('scrubbing')) return (e.preventDefault(), true);
-          const pos = !ui.touch && isPick(e) && view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
+          const pos = !ui.touch && isPick(view, e) && view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
           if (typeof pos !== 'number') return false;
           e.preventDefault();
           if (e.clientY <= view.documentTop + view.lineBlockAt(view.state.doc.length).bottom)
-            pickLine(view, view.state.doc.lineAt(pos).number);
+            pickLine(view, view.state.doc.lineAt(pos).number, e.shiftKey);
           return true;
         },
       }),

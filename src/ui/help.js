@@ -53,7 +53,10 @@ export function showHelp() {
             line(`${ALT}drag a number`, 'changes it and everything below'),
             line('Tab', 'completes a name'),
             line(`${MOD}\\`, 'inserts the answer above'),
-            line(`${MOD === '⌘' ? '⌘' : 'Ctrl+'}click a line`, 'selects several, for a total or to copy'),
+            line(
+              `${MOD === '⌘' ? '⌘' : 'Ctrl+'}click a line`,
+              'selects several, for a total or to copy; add Shift for all the lines between',
+            ),
             line(`${MOD === '⌘' ? '⇧⌘' : 'Ctrl+Shift+'}V`, 'pastes answers as plain text'),
             line(`${ALT}↑ ${ALT}↓`, 'moves a line'),
             line(`${MOD}D`, 'duplicates a line'),
