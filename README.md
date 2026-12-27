@@ -43,12 +43,6 @@ by ordered lists of rules, then matched against a list of phrases, and otherwise
 example, and the tests check that each example still uses its rule. `src/ui/` is the page, and the text editor is
 [CodeMirror](https://codemirror.net).
 
-## Credits
-
-Exchange rates: [Frankfurter](https://frankfurter.dev), from central banks.
-Places and time zones: [city-timezones](https://www.npmjs.com/package/city-timezones), [airport-timezone](https://www.npmjs.com/package/airport-timezone)
-and [countries-and-timezones](https://www.npmjs.com/package/countries-and-timezones); see [notices](public/notices.txt).
-
 ## License
 
 [MIT](LICENSE)
