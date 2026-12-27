@@ -24,6 +24,16 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A sheet of sums with the answers beside them" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // Before the first paint, so that neither the wrong theme nor a hidden list of sheets flashes up.
+      try {
+        const { theme, sidebar } = JSON.parse(localStorage.getItem('calc.settings')) || {};
+        if (theme) document.documentElement.dataset.theme = theme;
+        document.documentElement.classList.toggle('no-sidebar', sidebar === false);
+      } catch {
+        /* the defaults do */
+      }
+    </script>
     <link rel="icon" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/app-icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />

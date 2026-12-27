@@ -1134,6 +1134,10 @@ dd {
 }
 
 @media (max-width: 760px) {
+  /* until the script makes it a drawer */
+  #side:not([popover]) {
+    display: none;
+  }
   #hint {
     padding: 4px 16px;
   }
