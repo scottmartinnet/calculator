@@ -11,8 +11,7 @@ import { timecodes } from './timecodes.js';
 import { CalcError, num, fail } from './values.js';
 import { PLAIN_WORDS, spellOut, NOT_FUNCTIONS } from './words.js';
 
-// $150 × nights Dec 28 to Jan 3
-const NIGHTS = ['',/([×*x] |\btimes )(nights|days|weeks|months) (?:from |between )?(.+? (?:to|until|till|through|and) .+)$/i, (cx, r, x, w, span) => { try { return x + hold(work(`${w.replace(/nights/i, 'days')} from ${span}`, cx), cx); } catch (e) { if (e instanceof CalcError) return r; throw e; } }];
+const NIGHTS = ['$150 × nights Dec 28 to Jan 3', /([×*x] |\btimes )(nights|days|weeks|months) (?:from |between )?(.+? (?:to|until|till|through|and) .+)$/i, (cx, r, x, w, span) => { try { return x + hold(work(`${w.replace(/nights/i, 'days')} from ${span}`, cx), cx); } catch (e) { if (e instanceof CalcError) return r; throw e; } }];
 
 export function evaluate(src, cx) {
   let s = rewrite(TYPED, src.replace(/\s+/g, ' ').trim(), cx);
@@ -34,7 +33,9 @@ export function evaluate(src, cx) {
 function work(src, cx) {
   cx.phrased = false;
   let s = holdVariables(rewrite(MARKS, src, cx), cx);
-  s = rewrite(DATES, timecodes(s, cx), cx);
+  s = timecodes(s, cx);
+  if (/\bq[1-4] (?:19|20)\d\d ?[-+] ?\d/i.test(s)) fail();
+  s = rewrite(DATES, s, cx);
   if (/\uE001 *: *\uE000/.test(s)) fail();
   s = brackets(rewrite(SUMS, s, cx), cx);
   const { phrased } = cx;
@@ -82,7 +83,7 @@ function run(s, cx) {
       if (v) { watch.used?.(rule); cx.phrase ||= !plain; return v; }
     } catch (e) {
       if (!(e instanceof CalcError)) throw e;
-      if (e.message) throw e;
+      if (e.message) { watch.used?.(rule); throw e; }
     }
     cx.phrase = was;
   }
