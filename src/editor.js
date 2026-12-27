@@ -445,7 +445,8 @@ const column = (onMenu) =>
       },
       pointerdown: (view, block, e) => {
         dragged = false;
-        if (e.pointerType === 'mouse' && !e.button && !isPick(view, e)) dragAnswer(view, view.state.doc.lineAt(block.from).number, e);
+        if (onAnswer(e) && e.pointerType === 'mouse' && !e.button && !isPick(view, e))
+          dragAnswer(view, view.state.doc.lineAt(block.from).number, e);
         return false;
       },
       click: (view, block, e) => {
@@ -455,17 +456,21 @@ const column = (onMenu) =>
           return true;
         }
         const n = view.state.doc.lineAt(block.from).number;
-        if (isPick(view, e)) pickLine(view, n, e.shiftKey);
-        else tapAnswer(view, n, onMenu);
+        if (isPick(view, e)) onRow(view, block, e) && pickLine(view, n, e.shiftKey);
+        else if (onAnswer(e)) tapAnswer(view, n, onMenu);
         return true;
       },
       contextmenu: (view, block, e) => {
         e.preventDefault();
-        onMenu.menu(view, view.state.doc.lineAt(block.from).number, { x: e.clientX, y: e.clientY }, { held: true });
+        if (onRow(view, block, e))
+          onMenu.menu(view, view.state.doc.lineAt(block.from).number, { x: e.clientX, y: e.clientY }, { held: true });
         return true;
       },
     },
   });
+// The column of answers goes on below the last line, and beside the rest of a line that wraps.
+const onAnswer = (e) => !!e.target.closest?.('.answer');
+const onRow = (view, block, e) => e.clientY <= view.documentTop + block.bottom;
 // A total on line n when it is empty, or else on a new line under it.
 export function subtotal(view, n) {
   const line = view.state.doc.line(n),
