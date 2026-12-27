@@ -699,6 +699,31 @@ dialog::backdrop {
   max-width: 100%;
   margin: 0 auto;
 }
+dialog.about {
+  width: min(340px, 92vw);
+  text-align: center;
+}
+.about img {
+  border-radius: 16px;
+}
+.about h2 {
+  margin: 10px 0 2px;
+}
+.about small {
+  display: block;
+  color: var(--dim);
+}
+.about .buttons {
+  justify-content: center;
+}
+.about p {
+  margin: 14px 0;
+}
+.about a {
+  display: block;
+  margin-bottom: 14px;
+  color: var(--accent);
+}
 dialog h2 {
   margin: 0 0 14px;
   font-size: 19px;

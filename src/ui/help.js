@@ -1,4 +1,5 @@
-// How it works, and the reference.
+// How it works, the reference, and the about screen.
+import { version } from '../../package.json';
 import { rules } from '../editor.js';
 import { calculate } from '../engine.js';
 import { el } from '../menu.js';
@@ -114,4 +115,17 @@ export function showReference() {
     el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => d.close() }, 'Done')),
   );
   d.classList.add('tall');
+}
+
+export function showAbout() {
+  const d = dialog(
+    el('img', { src: '/app-icon.svg', alt: '', width: 72, height: 72 }),
+    el('h2', {}, 'Calculator'),
+    el('small', {}, `Version ${version}`),
+    el('p', {}, 'A notepad that does the math. Your sheets stay in this browser.'),
+    el('a', { href: 'https://github.com/scottmartinnet/calculator', target: '_blank', rel: 'noopener' }, 'Source code on GitHub'),
+    el('small', {}, '© 2026 Scott Martin · MIT License'),
+    el('div', { class: 'buttons' }, el('button', { type: 'button', autofocus: true, class: 'primary', onclick: () => d.close() }, 'Done')),
+  );
+  d.classList.add('about');
 }

@@ -5,7 +5,7 @@ import { EditorView } from '@codemirror/view';
 import { context, recase, chosen, recalc } from './editor.js';
 import { createKeypad } from './keypad.js';
 import { openMenu, icon } from './menu.js';
-import { showHelp, showReference } from './ui/help.js';
+import { showAbout, showHelp, showReference } from './ui/help.js';
 import { searchSheets, trash, drawList } from './ui/list.js';
 import { loadGlobals, keepRatesFresh } from './ui/rates.js';
 import { showSettings, apply } from './ui/settings.js';
@@ -51,6 +51,7 @@ $('more').onclick = () =>
     { label: 'Settings', run: showSettings },
     { label: 'How it works', run: showHelp },
     { label: 'Reference', run: showReference },
+    { label: 'About', run: showAbout },
   ]);
 // Keys for the whole window. Browsers keep ⌘N and Ctrl+N to themselves unless this is installed as an app.
 const mac = MOD === '⌘';
