@@ -496,3 +496,4 @@ test('harmless rewording changes nothing', () => {
   for (const [a, b] of [['5 ft + 6 in', '5 ft + 6 In'], ['two thirds of 90', 'two  thirds  of  90'], ['10M / 4', '10M/4'], ['20 m² / 4 m', '20 m²/4 m'], ['half of 80', 'half of 80 ='], ['average of 3, 6, 9', '(average of 3, 6, 9)'], ['days in a year', '(days in a year)'], ['five plus five', 'five plus five?']]) assert.equal(answers(b)[0], answers(a)[0], b);
   assert.deepEqual(answers('$10\n$20\nfood =\nfood × 2').slice(2), ['$30.00', '$60.00']);
 });
+test('the square root of a sum in brackets', () => each([['square root of (80 + 1)', '9'], ['2 × square root of (9 × 9)', '18'], ['square root of 81 + 1', '10']]));

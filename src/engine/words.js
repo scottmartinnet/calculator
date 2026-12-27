@@ -85,7 +85,7 @@ export const PLAIN_WORDS = [
   ['how long from 9am to 5pm', /^how long (?:is |does |from (?=.* (?:to|until|till) ))/i, ''],
   ['how many hours are in 3 days', /^how many (\p{L}+) are (?:there )?in /iu, '$1 in '],
   ['5 km is how many miles', / (?:is|equals?|are|=) how many (\p{L}+)$/iu, ' in $1'],
-  ['sqrt of 16', /\b(sq(?:uare )?r(?:oo)?t|cbrt|ln|sin|cos|tan) of (?=[\d(])/gi, '$1 '],
+  ['sqrt of 16', /\b(sq(?:uare )?r(?:oo)?t|cbrt|ln|sin|cos|tan) of (?=[\d(])/gi, (cx, r, w) => `${/^sq/i.test(w) ? 'sqrt' : w} `],
   ['time between 9am and 5:30pm', /^(?:time|duration) (?:between (.+) and|from (.+) (?:to|until|till)) (.+)$/i, (cx, r, a, b, c) => (/\d ?[ap]m\b|:\d\d|noon|midnight/i.test(r) && !/\b(?:at|with|adding)\b/i.test(r) ? `${a || b} to ${c}` : r)],
   ['9am until 5pm', /(\d(?::[0-5]\d)? ?[ap]m|noon|midday|midnight) (?:un)?till? (?=\d|noon|midday|midnight)/gi, '$1 to '],
   ['9am tomorrow', new RegExp(`(\\d{1,2}(?::[0-5]\\d)? ?[ap]m|noon|midday|midnight) (?:on )?(${DAYWORD})\\b(?! at| \\d)`, 'gi'), '$2 at $1'],
