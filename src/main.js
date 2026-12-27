@@ -10,7 +10,7 @@ import { searchSheets, trash, drawList } from './ui/list.js';
 import { loadGlobals, keepRatesFresh } from './ui/rates.js';
 import { showSettings, apply } from './ui/settings.js';
 import { copyLines, copyItems, sendItems } from './ui/share.js';
-import { create, neighbours, open, openFirst, createWithHeading, showTitle, settle, save, leave } from './ui/sheets.js';
+import { create, neighbours, open, openFirst, createWithHeading, showTitle, showTyping, settle, save, leave } from './ui/sheets.js';
 import { touch, $, app, MOD } from './ui/state.js';
 import * as store from './store.js';
 import { settings, DEFINITIONS } from './store.js';
@@ -169,6 +169,14 @@ if (touch) {
   swipeKeyboards();
 } else if (settings.keypad) showKeypad(true);
 if (!linkedTo) comeBack();
+if (touch && !app.view.state.readOnly) {
+  // Ready to type from the start, with the keypad already there instead of sliding in.
+  document.documentElement.classList.add('still');
+  app.resume = app.current;
+  showTyping();
+  takeFocusAgain();
+  setTimeout(() => document.documentElement.classList.remove('still'), 300);
+}
 app.view.scrollDOM.addEventListener('scroll', showTitle, { passive: true });
 
 addEventListener('pagehide', () => {
@@ -178,18 +186,19 @@ addEventListener('pagehide', () => {
 });
 // Android brings the phone's own keyboard up over the keypad for a sheet that still has the focus on coming back.
 // So the sheet lets go of it on leaving, and takes it again once the app is in front.
-let resume = null;
 function letGoOfFocus() {
   if (!touch || app.pad.isNative() || document.activeElement !== app.view.contentDOM) return;
-  resume = app.current;
+  app.resume = app.current;
   app.view.contentDOM.blur();
 }
 function takeFocusAgain() {
-  if (document.hidden || !document.hasFocus() || !resume) return;
+  if (document.hidden || !document.hasFocus() || !app.resume) return;
   setTimeout(() => {
-    const id = resume;
-    resume = null;
-    if (id && id === app.current && !document.hidden && document.activeElement === document.body) app.view.focus();
+    if (document.hidden || !app.resume) return;
+    const wanted = app.resume === app.current && !app.view.state.readOnly && document.activeElement === document.body;
+    app.resume = null;
+    if (wanted) app.view.focus();
+    showTyping();
   }, 150);
 }
 addEventListener('focus', takeFocusAgain);
@@ -201,7 +210,9 @@ document.addEventListener('visibilitychange', () => {
     letGoOfFocus();
   } else {
     store.backupToday();
+    const was = app.current;
     comeBack();
+    if (touch && (app.resume || app.current !== was)) app.resume = app.current;
     takeFocusAgain();
   }
 });

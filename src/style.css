@@ -1186,6 +1186,9 @@ dd {
       translate 0.13s cubic-bezier(0.3, 0, 0.8, 1),
       display 0.13s allow-discrete;
   }
+  .touch.still #pad {
+    transition: none !important;
+  }
   .touch.typing #pad {
     position: static;
     translate: none;

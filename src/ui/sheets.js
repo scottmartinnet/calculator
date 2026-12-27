@@ -65,14 +65,16 @@ export const ui = {
     }
     if (settings.speak !== 'off' && u.docChanged && u.transactions.some((t) => t.isUserEvent('input') || t.isUserEvent('delete')))
       speakSoon();
-    if (u.focusChanged) {
-      const typing = u.view.hasFocus;
-      document.documentElement.classList.toggle('typing', typing);
-      stopWaiting?.();
-      stopWaiting = touch && typing ? onBack(() => app.view.contentDOM.blur()) : null;
-    }
+    if (u.focusChanged) showTyping();
   },
 };
+// The keypad is up while the sheet has the focus, and stays up when only the whole window has lost it.
+export function showTyping() {
+  const typing = !!app.resume || (touch ? document.activeElement === app.view.contentDOM : app.view.hasFocus);
+  document.documentElement.classList.toggle('typing', typing);
+  stopWaiting?.();
+  stopWaiting = touch && typing ? onBack(() => app.view.contentDOM.blur()) : null;
+}
 // Renaming on the Definitions sheet: the other sheets that use the name.
 function elsewhere(pairs) {
   const found = store

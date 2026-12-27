@@ -20,4 +20,5 @@ export const app = {
   current: null, // id of the open sheet
   dirty: false, // it has changes not saved yet
   query: '', // the search in the list
+  resume: null, // on a phone, the sheet that takes the focus once the app is in front; the keypad shows meanwhile
 };
