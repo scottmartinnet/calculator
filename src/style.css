@@ -1183,14 +1183,14 @@ dd {
     translate: 0 100%;
     pointer-events: none;
     transition:
-      translate 0.2s cubic-bezier(0.4, 0, 1, 1),
-      display 0.2s allow-discrete;
+      translate 0.13s cubic-bezier(0.3, 0, 0.8, 1),
+      display 0.13s allow-discrete;
   }
   .touch.typing #pad {
     position: static;
     translate: none;
     pointer-events: auto;
-    transition: translate 0.25s cubic-bezier(0, 0, 0.2, 1);
+    transition: translate 0.16s cubic-bezier(0, 0, 0.2, 1);
     @starting-style {
       translate: 0 100%;
     }
