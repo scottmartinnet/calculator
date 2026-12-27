@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#fbfbf9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17191a" media="(prefers-color-scheme: dark)">
+<title>Calc</title>
+<link rel="icon" href="/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<nav id="side" aria-label="Sheets">
+  <div class="side-top"><input id="search" type="search" placeholder="Search sheets" aria-label="Search sheets"><button id="new" type="button">New</button></div>
+  <div id="list"></div>
+  <div id="picked" hidden></div>
+  <div class="side-foot"><button id="definitions" type="button">Definitions</button><button id="add-folder" type="button">New folder</button></div>
+</nav>
+<main>
+  <header><button id="toggle" class="plain" type="button" aria-label="Show or hide sheets"></button><span id="sheet-title"></span><button id="new2" class="plain" type="button" aria-label="New sheet"></button><button id="more" class="plain" type="button" aria-label="More"></button></header>
+  <p id="hint" hidden>Names defined here work in every sheet.</p>
+  <div id="locked" hidden></div>
+  <div id="editor"></div>
+  <button id="total" type="button" hidden></button>
+  <div id="pad"></div>
+</main>
+<div id="print"></div>
+<div id="live" class="ruler" role="status" aria-live="polite"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
