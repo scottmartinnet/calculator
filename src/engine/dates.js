@@ -1,9 +1,9 @@
+/* ---------- dates ---------- */
 import { isPublicHoliday } from '../holidays.js';
 import { units } from '../units.js';
 import { holidaysOff, spans } from './context.js';
 import { date, DAY, isTime, fail, num, round } from './values.js';
 
-/* ---------- dates ---------- */
 export const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 export const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 export const cap = (s) => s[0].toUpperCase() + s.slice(1);

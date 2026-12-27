@@ -1,9 +1,9 @@
+/* ---------- video timecodes: hours:minutes:seconds:frames ---------- */
 import { units } from '../units.js';
 import { convert } from './amounts.js';
 import { HOLD, hold } from './placeholders.js';
 import { num, fail, isTime } from './values.js';
 
-/* ---------- video timecodes: hours:minutes:seconds:frames ---------- */
 // Kept as seconds with the frame rate in tc. Without a rate it is the one used elsewhere in the line, the value called "frame rate", or 24.
 export const isFrames = (v) => v.t === 'num' && v.u.length === 1 && v.u[0][0].id === 'frame' && v.u[0][1] === 1;
 export const timecode = (n, tc) => num(n, [[units.s, 1]], { tc });

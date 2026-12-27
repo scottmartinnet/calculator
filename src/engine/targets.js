@@ -1,3 +1,4 @@
+// Between an instant and the local clock on that day, whose offset can differ from today's.
 import { units } from '../units.js';
 import { zoneOffset, findZone } from '../zones.js';
 import { convert, findUnit, key, unitExpr, dims, total, SCALE, ROUGHLY, sameDim } from './amounts.js';
@@ -8,7 +9,6 @@ import { frameRate, isFrames, timecode } from './timecodes.js';
 import { fail, CalcError, text, isMoney, num, round, isTime, need, date, isPlain, pct, mult } from './values.js';
 import { minor } from './write.js';
 
-// Between an instant and the local clock on that day, whose offset can differ from today's.
 const wallOf = (utc, cx) => utc + zoneOffset(cx.zone, utc) * 6e4;
 const utcOf = (wall, cx) => wall - zoneOffset(cx.zone, wall - zoneOffset(cx.zone, wall) * 6e4) * 6e4;
 export const zoneOf = (name, cx) => (/^(here|local)( time)?$/i.test(name.trim()) ? cx.zone : findZone(name.replace(/ time$/i, '')));

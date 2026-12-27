@@ -2,15 +2,15 @@
 import { toUS } from '../numbers.js';
 import { zoneOffset } from '../zones.js';
 import { findUnit, defineUnit } from './amounts.js';
-import { times, plus } from './arithmetic.js';
-import { custom, configure } from './context.js';
+import { plus, times } from './arithmetic.js';
+import { configure, custom } from './context.js';
 import { evaluateLine } from './entries.js';
 import { TAX } from './phrases.js';
-import { esc, hold, mentions } from './placeholders.js';
+import { hold, esc, mentions } from './placeholders.js';
 import { evaluate } from './read.js';
 import { Totals, addUp, avg } from './totals.js';
-import { isMoney, CalcError, fail } from './values.js';
-import { format, toLocal, cents } from './write.js';
+import { CalcError, fail, isMoney } from './values.js';
+import { toLocal, format, cents } from './write.js';
 
 export const NAMED = /^\s*((?:\d+(?:st|nd|rd|th) |(?:19|20)\d\d )?\p{L}(?:[\p{L}\p{N}_ '’&-]|(?<=\p{L})\/(?=\p{L}[^=/]*=\s*[^\s=])|(?<=[\p{L} ])%|(?<= )\([\p{L} ]+\))*?)\s*([-+*/×÷])?=(?!=)/u;          // also what the editor takes for a name
 const NAME = new RegExp(NAMED.source + '\\s*(.*)$', 'u');

@@ -2,7 +2,7 @@
 import { units } from '../units.js';
 import { times, plus } from './arithmetic.js';
 import { FUNCS } from './functions.js';
-import { num, isMoney, CalcError, fail, isTime } from './values.js';
+import { fail, isTime, num, CalcError } from './values.js';
 import { format } from './write.js';
 
 export function addUp(vals, cx) {
